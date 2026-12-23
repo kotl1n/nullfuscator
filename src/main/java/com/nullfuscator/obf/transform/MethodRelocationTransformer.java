@@ -137,7 +137,9 @@ public final class MethodRelocationTransformer implements Transformer {
             ClassNode cn = new ClassNode();
             cn.version = version;
             cn.access = Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER;
-            cn.name = ctx.names().nextRandomClass(BytecodeNoise.randomPackage(ctx, "m"), ctx.random(), 8 + i % 7);
+            do {
+                cn.name = ctx.names().nextRandomClass(BytecodeNoise.randomPackage(ctx, "m"), ctx.random(), 8 + i % 7);
+            } while (ctx.getClass(cn.name) != null);
             cn.superName = "java/lang/Object";
             cn.methods = new ArrayList<>();
             cn.fields = new ArrayList<>();
