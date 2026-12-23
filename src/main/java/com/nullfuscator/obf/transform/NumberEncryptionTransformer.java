@@ -32,7 +32,7 @@ public final class NumberEncryptionTransformer implements Transformer {
             }
 
             for (MethodNode mn : cn.methods) {
-                if (ctx.isHotPath(cn, mn)) {
+                if (ctx.isHotPath(cn, mn) || ctx.isAiHelper(mn)) {
                     continue;
                 }
                 if ((mn.access & (ACC_ABSTRACT | ACC_NATIVE)) != 0) {

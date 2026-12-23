@@ -94,7 +94,7 @@ public final class CrossClassDispersionTransformer implements Transformer {
             int classReplaced = 0;
             classLoop:
             for (MethodNode mn : cn.methods) {
-                if (ctx.isHotPath(cn, mn)) {
+                if (ctx.isHotPath(cn, mn) || ctx.isAiHelper(mn)) {
                     continue;
                 }
                 if ((mn.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {

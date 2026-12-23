@@ -369,6 +369,7 @@ public final class AntiAiTransformer implements Transformer {
 
                 mn.maxLocals = 2;
                 mn.maxStack = 6;
+                ctx.markAiHelper(mn);
                 owner.methods.add(mn);
             }
             return names.length;

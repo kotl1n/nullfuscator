@@ -649,10 +649,9 @@ public final class Main {
         p.add(new ReturnFlowTransformer());
         p.add(new ExceptionReturnTransformer());
 
+        p.add(new AntiAiTransformer());
         p.add(new NumberEncryptionTransformer());
         p.add(new StringEncryptionTransformer());
-
-        p.add(new AntiAiTransformer());
 
         p.add(new CrossClassDispersionTransformer());
 

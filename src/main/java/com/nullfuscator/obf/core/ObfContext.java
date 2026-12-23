@@ -35,6 +35,8 @@ public final class ObfContext {
     private final Map<MethodNode, String> originalMethods = new IdentityHashMap<>();
     private final Set<AbstractInsnNode> encodedNumbers =
             java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<MethodNode> aiHelpers =
+            java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<MethodNode> inputMethods =
             java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<MethodNode> semanticCoreMethods =
@@ -277,6 +279,15 @@ public final class ObfContext {
 
     public void clearEncodedNumbers() {
         encodedNumbers.clear();
+    }
+
+    /** antiAI decoders form a call chain, so later passes must not expand them. */
+    public void markAiHelper(MethodNode method) {
+        aiHelpers.add(method);
+    }
+
+    public boolean isAiHelper(MethodNode method) {
+        return aiHelpers.contains(method);
     }
 
     public boolean isInputMethod(MethodNode method) {
