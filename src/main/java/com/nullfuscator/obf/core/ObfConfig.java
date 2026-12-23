@@ -53,9 +53,11 @@ public final class ObfConfig {
         String content = readPresetContent(name);
         Config config = ConfigFactory.parseString(content,
                         ConfigParseOptions.defaults()
-                                .setOriginDescription("preset:" + normalizePresetName(name)))
-                .resolve();
-        return new ObfConfig(config, Set.of());
+                                .setOriginDescription("preset:" + normalizePresetName(name)));
+        if (config.hasPath("baseConfig")) {
+            config = config.withFallback(loadPreset(config.getString("baseConfig")).root);
+        }
+        return new ObfConfig(config.resolve(), Set.of());
     }
 
     public static String normalizePresetName(String name) {
@@ -138,13 +140,11 @@ public final class ObfConfig {
             Config baseConfig;
             if (baseRef.startsWith("preset:")) {
                 String presetName = baseRef.substring(7).trim();
-                String content = readPresetContent(presetName);
-                baseConfig = ConfigFactory.parseString(content).resolve();
+                baseConfig = loadPreset(presetName).root;
             } else {
                 File base = new File(file.getParentFile(), baseRef).getAbsoluteFile();
                 if (!base.exists() && isKnownPreset(baseRef)) {
-                    String content = readPresetContent(baseRef);
-                    baseConfig = ConfigFactory.parseString(content).resolve();
+                    baseConfig = loadPreset(baseRef).root;
                 } else {
                     baseConfig = loadConfig(base, loading, sources);
                 }
