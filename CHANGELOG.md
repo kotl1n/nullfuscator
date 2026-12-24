@@ -19,6 +19,7 @@
 - Scaled the light and balanced growth budgets with input size and raised the balanced base allowance, so small archives no longer abort.
 - Accepted archives whose only versioned class is a module descriptor.
 - Kept `mangledJump` away from Mixin classes; the exclusion used a name that matched no pass.
+- Fixed the launchers in the binary distribution, which did not find the bundled JAR.
 - Restored the dispersion helper budget, ran every regression in CI and added JDK 25.
 
 ## 0.2.6

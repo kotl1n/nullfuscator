@@ -16,6 +16,7 @@ for candidate in \
   "$ROOT_DIR/build/nullfuscator-obf.jar" \
   "$ROOT_DIR/nullfuscator-obf.jar" \
   "$BIN_DIR"/nullfuscator-*.jar \
+  "$ROOT_DIR"/nullfuscator-*.jar \
   "$ROOT_DIR"/build/release/nullfuscator-*.jar; do
   if [ -f "$candidate" ]; then
     JAR="$candidate"

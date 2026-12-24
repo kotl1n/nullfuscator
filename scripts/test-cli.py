@@ -173,6 +173,14 @@ with tempfile.TemporaryDirectory(prefix='nullfuscator-cli-') as temp:
     launcher = ROOT / 'bin/nullfuscator'
     launcher_res = subprocess.run([str(launcher), '--version'], capture_output=True, text=True)
     assert launcher_res.returncode == 0 and 'NULLFUSCATOR' in launcher_res.stdout
+    # The binary distribution keeps the versioned JAR next to bin/, not in build/.
+    packed = work / 'distribution/bin/nullfuscator'
+    packed.parent.mkdir(parents=True)
+    packed.write_bytes(launcher.read_bytes())
+    packed.chmod(0o755)
+    (work / 'distribution/nullfuscator-9.9.9.jar').write_bytes(JAR.read_bytes())
+    packed_res = subprocess.run([str(packed), '--version'], capture_output=True, text=True)
+    assert packed_res.returncode == 0 and 'NULLFUSCATOR' in packed_res.stdout, packed_res.stderr
 
     with zipfile.ZipFile(JAR) as archive:
         for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses/ASM-BSD-3-Clause.txt',
