@@ -19,6 +19,7 @@ framework reflection graphs.
 | JNI | class with `native` methods | Class and method names are kept. |
 | Separate class loaders | class requested through `ClassLoader.loadClass` | Gains no references to generated classes. |
 | Spring Boot / WAR | `BOOT-INF/classes`, `WEB-INF/classes` | Only application classes are processed; layout, `Start-Class` and stored nested JARs are preserved. |
+| Spring, JPA, Jackson | Annotated classes and members, Spring Data interfaces, templates, SpEL | Names derived from classes are kept; bodies stay protected. Spring PetClinic (Spring Boot 4.2.0, H2, Thymeleaf) returned identical responses to 34 requests on every preset. Other stacks are untested. |
 | Control flow | switches, nested and multi-catch handlers, `finally`, try-with-resources, slot reuse | 24 differential runs (three pass sets, eight seeds) and all four presets. |
 | Missing hierarchy | omitted direct superclass | Preflight fails with the missing type list. |
 

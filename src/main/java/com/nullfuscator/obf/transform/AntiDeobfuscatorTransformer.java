@@ -17,6 +17,7 @@ import java.util.Set;
 public final class AntiDeobfuscatorTransformer implements Transformer {
 
     public static final int MAX_LEVEL = 3;
+    private static final int TRAP_ODDS = 4096;
 
     private static final String[] BAD_CLASS_SIGS = {
             "<T:L;:Ljava/lang/Object;>Ljava/lang/Object;",
@@ -169,6 +170,7 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
                 FieldNode primaryField = addedDecoyFields.get(0);
                 MethodNode primaryMethod = addedDecoyMethods.isEmpty() ? null : addedDecoyMethods.get(0);
                 FieldNode trapException = null;
+                FieldNode entropy = null;
 
                 for (MethodNode mn : new ArrayList<>(cn.methods)) {
 
@@ -179,8 +181,11 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
                     if (!ctx.isInputMethod(mn) || ctx.isExcluded(id(), cn, mn)) continue;
                     if (mn.instructions == null || mn.instructions.size() == 0) continue;
 
-                    if (trapException == null) trapException = cachedTrapException(cn, ctx, rnd, fieldKeys);
-                    injectDeadCfgTrap(cn, mn, primaryField, primaryMethod, trapException, level, rnd);
+                    if (trapException == null) {
+                        trapException = cachedTrapException(cn, ctx, rnd, fieldKeys);
+                        entropy = entropyField(cn, ctx, fieldKeys);
+                    }
+                    injectTrap(cn, mn, primaryField, primaryMethod, trapException, entropy, level, rnd);
                     realTrapped++;
                 }
             }
@@ -271,6 +276,33 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
         FieldNode field = new FieldNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC
                 | Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC, name, desc, null, null);
         cn.fields.add(field);
+        InsnList init = new InsnList();
+        init.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.NEW, type));
+        init.add(new InsnNode(Opcodes.DUP));
+        init.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, type, "<init>", "()V", false));
+        init.add(new FieldInsnNode(Opcodes.PUTSTATIC, cn.name, name, desc));
+        initialize(cn, init);
+        return field;
+    }
+
+    /** A value drawn once per class and run. Reading it costs one load, unlike a clock. */
+    private static FieldNode entropyField(ClassNode cn, ObfContext ctx, Set<String> keys) {
+        String name;
+        do { name = ctx.names().next(); } while (!keys.add(name + " I"));
+        FieldNode field = new FieldNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                name, "I", null, null);
+        cn.fields.add(field);
+        InsnList init = new InsnList();
+        init.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/System", "nanoTime", "()J", false));
+        init.add(new InsnNode(Opcodes.L2I));
+        init.add(new org.objectweb.asm.tree.LdcInsnNode(ctx.random().nextInt() | 1));
+        init.add(new InsnNode(Opcodes.IMUL));
+        init.add(new FieldInsnNode(Opcodes.PUTSTATIC, cn.name, name, "I"));
+        initialize(cn, init);
+        return field;
+    }
+
+    private static void initialize(ClassNode cn, InsnList init) {
         MethodNode clinit = cn.methods.stream().filter(m -> m.name.equals("<clinit>"))
                 .findFirst().orElse(null);
         if (clinit == null) {
@@ -278,18 +310,16 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
             clinit.instructions.add(new InsnNode(Opcodes.RETURN));
             cn.methods.add(clinit);
         }
-        InsnList init = new InsnList();
-        init.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.NEW, type));
-        init.add(new InsnNode(Opcodes.DUP));
-        init.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, type, "<init>", "()V", false));
-        init.add(new FieldInsnNode(Opcodes.PUTSTATIC, cn.name, name, desc));
         clinit.instructions.insert(init);
         clinit.maxStack = Math.max(clinit.maxStack, 2);
-        return field;
     }
 
-    private void injectDeadCfgTrap(ClassNode cn, MethodNode mn, FieldNode decoyField,
-                                   MethodNode decoyMethod, FieldNode trapException, int level, Random rnd) {
+    /**
+     * A detour that ends where the method starts. Both sides of the branch are feasible, so it cannot
+     * be proven dead, but one draw in {@link #TRAP_ODDS} takes it: raising an exception is slow.
+     */
+    private void injectTrap(ClassNode cn, MethodNode mn, FieldNode decoyField, MethodNode decoyMethod,
+                            FieldNode trapException, FieldNode entropy, int level, Random rnd) {
         if (mn.tryCatchBlocks == null) mn.tryCatchBlocks = new ArrayList<>();
 
         LabelNode lRealStart = new LabelNode();
@@ -302,23 +332,17 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
 
         InsnList trap = new InsnList();
 
-        int rotation = 1 + rnd.nextInt(31);
-        int selectedBit = 1 << rnd.nextInt(31);
-        trap.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/System",
-                "currentTimeMillis", "()J", false));
-        trap.add(new InsnNode(Opcodes.L2I));
-        trap.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Thread",
-                "currentThread", "()Ljava/lang/Thread;", false));
-        trap.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/System",
-                "identityHashCode", "(Ljava/lang/Object;)I", false));
-        trap.add(new InsnNode(Opcodes.IXOR));
-        trap.add(new org.objectweb.asm.tree.LdcInsnNode(rotation));
-        trap.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Integer",
-                "rotateLeft", "(II)I", false));
-        trap.add(new org.objectweb.asm.tree.LdcInsnNode(selectedBit));
+        int mask = (TRAP_ODDS - 1) << rnd.nextInt(32 - Integer.numberOfTrailingZeros(TRAP_ODDS));
+        int selected;
+        do {
+            // Zero is the value before the static initializer has run.
+            selected = rnd.nextInt() & mask;
+        } while (selected == 0);
+        trap.add(new FieldInsnNode(Opcodes.GETSTATIC, cn.name, entropy.name, entropy.desc));
+        trap.add(new org.objectweb.asm.tree.LdcInsnNode(mask));
         trap.add(new InsnNode(Opcodes.IAND));
-        trap.add(new JumpInsnNode(Opcodes.IFNE, lDeadStart));
-        trap.add(new JumpInsnNode(Opcodes.GOTO, lRealStart));
+        trap.add(new org.objectweb.asm.tree.LdcInsnNode(selected));
+        trap.add(new JumpInsnNode(Opcodes.IF_ICMPNE, lRealStart));
 
         trap.add(lDeadStart);
 

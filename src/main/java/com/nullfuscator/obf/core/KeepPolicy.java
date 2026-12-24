@@ -85,6 +85,10 @@ public final class KeepPolicy {
     private final Set<String> anyMethod = new HashSet<>();
     private final Set<String> signatures = new HashSet<>();
     private final Set<String> isolated = new HashSet<>();
+    private final Set<String> hierarchies = new HashSet<>();
+    private final Set<String> parameters = new HashSet<>();
+    private final Set<String> resourceNames = new HashSet<>();
+    private boolean frameworks;
     // Input methods that forward their own parameters to a lookup, keyed by owner.name+descriptor.
     private final Map<String, Lookup> wrappers = new HashMap<>();
     private final Map<LdcInsnNode, ClassLiteral> literals = new java.util.LinkedHashMap<>();
@@ -123,6 +127,8 @@ public final class KeepPolicy {
             policy.collectMentions(ctx);
             policy.inspectResources(ctx);
         }
+        // Signatures and parameter names matter to frameworks even when nothing is renamed.
+        policy.frameworks = FrameworkRules.apply(ctx, policy);
         if (ctx.config().section("sourceStrip").getBoolean("stripSignatures", false)) {
             policy.collectSignatures(ctx);
         }
@@ -139,7 +145,51 @@ public final class KeepPolicy {
 
     /** True when code reads this class's generic signatures through reflection. */
     public boolean keepsSignatures(String originalName) {
-        return signatures.contains(originalName);
+        return frameworks || signatures.contains(originalName);
+    }
+
+    /** True when a framework binds arguments of this method by parameter name. */
+    public boolean keepsParameters(String originalOwner, String originalName, String originalDescriptor) {
+        return parameters.contains(originalOwner + "." + originalName + originalDescriptor);
+    }
+
+    /** Packages whose subpackages must stay below them, because a framework scans the tree. */
+    public Set<String> scannedPackages() {
+        return Set.copyOf(hierarchies);
+    }
+
+    public boolean usesFrameworks() {
+        return frameworks;
+    }
+
+    boolean namedInResources(String originalName) {
+        return resourceNames.contains(originalName);
+    }
+
+    void keepHierarchy(String originalPrefix) {
+        if (!originalPrefix.isEmpty()) {
+            hierarchies.add(originalPrefix);
+        }
+    }
+
+    void keepPackage(String originalPrefix) {
+        packages.add(originalPrefix);
+    }
+
+    void keepMethod(String name) {
+        anyMethod.add(name);
+    }
+
+    void keepMethod(String originalOwner, String name) {
+        methods.computeIfAbsent(originalOwner, key -> new HashSet<>()).add(name);
+    }
+
+    void keepField(String originalOwner, String name) {
+        fields.computeIfAbsent(originalOwner, key -> new HashSet<>()).add(name);
+    }
+
+    void keepParameters(String originalOwner, String name, String descriptor) {
+        parameters.add(originalOwner + "." + name + descriptor);
     }
 
     public boolean keepsClass(ClassNode cn, String originalName) {
@@ -522,6 +572,7 @@ public final class KeepPolicy {
                 String name = names.group().replace('.', '/');
                 if (ctx.getClass(name) != null) {
                     classes.add(name);
+                    resourceNames.add(name);
                 }
             }
         }

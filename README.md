@@ -174,6 +174,8 @@ keep {
 }
 ```
 
+Applications that use Spring, JPA, Jackson or similar frameworks need no extra configuration: entities, bean properties, repository methods, parameter names and scanned packages are recognized and kept. `keep.frameworks = false` disables this.
+
 `keep.names` only affects names; the code is still protected. The same four selectors work in every section's `exempt` list, where they exclude the class or member from that pass. All selectors match original names. Unknown sections and options are reported as warnings.
 
 Class renaming preserves access flags and keeps distinct packages separate. Packages containing retained classes, including a retained main class, keep their original package path. Other packages receive distinct opaque paths under `classRenamer.prefix`. Method extraction and relocation skip bodies that cannot legally access their dependencies from a carrier class.
@@ -192,7 +194,7 @@ For comparisons between builds, use `python3 scripts/benchmark.py --jar /path/to
 
 Runtime guards and exception-return dispatch target input methods, including semantic bridges and input synthetic methods. Generated arithmetic helpers are not wrapped again for each operation. Exception returns use a shared stackless token and a method-local result, preserving raw floating-point bits and concurrent/reentrant calls without `ThreadLocal` traffic. Field indirection emits only accessors that are actually used; output archives use maximum DEFLATE compression. These changes retain configured input-method coverage but reduce redundant helper layering; equal resistance to reverse engineering is not established by runtime tests.
 
-Cross-class dispersion now uses opaque reads/writes for its private mutable state when the archive already contains Java 11+ classes. This preserves state updates and arithmetic masking while avoiding a full volatile-store fence per operation; application volatile fields are unaffected. Older archives keep the previous implementation. Set `crossClassDispersion.opaqueState = false` to restore the previous state access. See [the latest measurements and memory tradeoff](docs/PERFORMANCE.md).
+Cross-class dispersion masks its operands with private state that is drawn once per run and read through opaque access when the archive already contains Java 11+ classes; application volatile fields are unaffected. Older archives keep the previous implementation. Set `crossClassDispersion.opaqueState = false` to restore the previous state access. See [the latest measurements and memory tradeoff](docs/PERFORMANCE.md).
 
 For longer warmup and measurement loops, use `python3 scripts/benchmark.py --runs 3 --profiles strong full --warmup-rounds 1000000 --rounds 1000000`. The report records both iteration counts.
 

@@ -51,6 +51,7 @@ public final class ObfContext implements AutoCloseable {
     private KeepPolicy keep;
     private ClassPathIndex classPath;
     private String entryPrefix = "";
+    private boolean directoryEntries;
     private IntegrityPlan integrityPlan;
     private RunReport report;
     private long inputJarBytes;
@@ -394,6 +395,11 @@ public final class ObfContext implements AutoCloseable {
         return keep().keepsClass(cn, originalName(cn.name));
     }
 
+    public boolean keepsParameters(ClassNode cn, MethodNode mn) {
+        String[] origin = methodIdentity(mn);
+        return keep().keepsParameters(originalName(cn.name), origin[0], origin[1]);
+    }
+
     /** Covers {@code keep.names}, reflective lookups and the section's own exemptions. */
     public boolean keepsName(String sectionId, ClassNode cn, MethodNode mn) {
         String owner = originalName(cn.name);
@@ -429,6 +435,15 @@ public final class ObfContext implements AutoCloseable {
     /** Directory that holds application classes: empty for plain JARs, BOOT-INF/classes/ and similar. */
     public String entryPrefix() {
         return entryPrefix;
+    }
+
+    /** True when the input lists its directories; class path scanners rely on those entries. */
+    boolean directoryEntries() {
+        return directoryEntries;
+    }
+
+    void directoryEntries(boolean value) {
+        directoryEntries = value;
     }
 
     void entryPrefix(String value) {

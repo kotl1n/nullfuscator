@@ -34,7 +34,7 @@ public final class ConfigSchema {
         section("coverage", "required", "minPercent");
         section("hotPaths", "exclude");
         section("compatibility", "allowIncompleteClasspath", "allowMultiReleaseRename");
-        section("keep", "names");
+        section("keep", "names", "frameworks");
 
         section("gsonSchema", "include");
         section("sourceStrip", "stripLineNumbers", "stripLocalVars", "stripSignatures");
@@ -50,7 +50,7 @@ public final class ConfigSchema {
         section("flowSwitch");
         section("integerReturn");
         section("exceptionReturn", "percent");
-        section("antiAI", "level", "decoyMethods", "constantEncodingPercent", "decoyBranchPercent");
+        section("antiAI", "level", "decoyMethods", "maxChain", "constantEncodingPercent", "decoyBranchPercent");
         section("numberEncryption", "layers", "opaquePercent");
         section("stringEncryption", "type");
         section("crossClassDispersion", "dispersalPercent", "sinks", "maxPerClass", "variantsPerOpcode",

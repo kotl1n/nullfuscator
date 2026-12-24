@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Kept the names that Spring, JPA, Bean Validation, Jackson and templates derive from classes: entities, bean properties, repository query methods, annotated handlers, parameter names, generic signatures, scanned packages and beans named in templates or SpEL. In 0.3.0 every preset produced a Spring Boot application that did not start. Set `keep.frameworks = false` to turn the rules off.
+- Preserved directory entries of the input archive; class path scanners need them.
+- Gave renamed classes unique simple names, because default bean names are derived from them.
+- Reduced the run-time cost of generated code. Kernel time fell by 51-57% for strong and 43-54% for full on two fixtures; see `docs/PERFORMANCE.md`.
+  - `antiDeobf` traps read a value drawn once per class instead of the clock, and take the slow detour rarely instead of on half of the calls.
+  - `antiDebug` evaluates the JVM arguments once; they cannot change while the JVM runs.
+  - `crossClassDispersion` state is drawn once per run and no longer rewritten by every operation, which also removes contention between threads.
+  - `antiAI` helpers form chains of at most `maxChain` calls (default 3) instead of one chain through all helpers. Raise it for longer chains at a higher cost.
+
 ## 0.3.0
 
 - Rewrote control-flow flattening. It now handles switches, exception handlers, reference locals, reused local slots and values kept on the stack across branches; before, any of these made it skip the method. Coverage at `percent: 100` grew from 118 to 3,519 methods in Guava and from 23 to 1,515 in commons-lang3. State encodings, state updates and dispatcher shapes vary per method, and unused dispatch keys lead to real blocks.

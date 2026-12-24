@@ -39,6 +39,7 @@ public final class AntiAiTransformer implements Transformer {
 
         int helpers = clamp(sec.getInt("decoyMethods", 4), 0, 32);
         helpers = Math.min(32, Math.max(2, helpers + (level - 1) * 2));
+        int chain = clamp(sec.getInt("maxChain", 3), 1, 32);
         int pct = clamp(sec.getInt("constantEncodingPercent", 50), 0, 100);
 
         int decoyPct = clamp(sec.getInt("decoyBranchPercent", level >= 2 ? 30 : 15), 0, 100);
@@ -55,7 +56,7 @@ public final class AntiAiTransformer implements Transformer {
                 continue;
             }
 
-            Network network = new Network(cn, helpers, ctx);
+            Network network = new Network(cn, helpers, chain, ctx);
             for (MethodNode mn : new ArrayList<>(cn.methods)) {
                 if (!ctx.isInputMethod(mn) || ctx.isExcluded(id(), cn, mn)) {
                     continue;
@@ -216,9 +217,12 @@ public final class AntiAiTransformer implements Transformer {
         final String[] names;
         final int[][] keys;
         final int[] flavor;
+        // Helpers form separate chains of this length, so a constant costs at most that many calls.
+        final int chain;
         boolean used;
 
-        Network(ClassNode owner, int count, ObfContext ctx) {
+        Network(ClassNode owner, int count, int chain, ObfContext ctx) {
+            this.chain = chain;
             this.owner = owner;
             this.ctx = ctx;
             names = new String[count];
@@ -245,7 +249,7 @@ public final class AntiAiTransformer implements Transformer {
             used = true;
 
             int encoded = value;
-            for (int i = 0; i <= stage; i++) {
+            for (int i = stage - stage % chain; i <= stage; i++) {
                 for (int round = 1; round >= 0; round--) {
                     int left = encoded >>> 16;
                     int right = encoded & 65535;
@@ -361,7 +365,7 @@ public final class AntiAiTransformer implements Transformer {
                 }
 
                 il.add(new VarInsnNode(Opcodes.ILOAD, 0));
-                if (i > 0) {
+                if (i % chain > 0) {
                     il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, owner.name,
                             names[i - 1], "(I)I", (owner.access & Opcodes.ACC_INTERFACE) != 0));
                 }

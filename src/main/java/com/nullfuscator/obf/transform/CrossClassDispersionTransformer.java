@@ -213,8 +213,8 @@ public final class CrossClassDispersionTransformer implements Transformer {
         clinit.instructions.add(new InsnNode(Opcodes.LXOR));
         writeInitialState(clinit.instructions, name, true, opaqueState);
         clinit.instructions.add(new InsnNode(Opcodes.RETURN));
-        clinit.maxLocals = opaqueState ? 2 : 0;
-        clinit.maxStack = opaqueState ? 6 : 4;
+        clinit.maxLocals = 2;
+        clinit.maxStack = 6;
         cn.methods.add(clinit);
         return cn;
     }
@@ -226,17 +226,20 @@ public final class CrossClassDispersionTransformer implements Transformer {
         il.add(new FieldInsnNode(Opcodes.PUTSTATIC, owner, wide ? LONG_STATE : INT_STATE, array));
     }
 
+    /**
+     * The state is drawn once per run and then only read. Helpers cancel it out within one call, and a
+     * store per operation would bounce its cache line between threads.
+     */
     private static void writeInitialState(InsnList il, String owner, boolean wide, boolean opaque) {
-        if (!opaque) {
-            writeState(il, owner, wide, false, 0);
-            return;
-        }
         il.add(new VarInsnNode(wide ? Opcodes.LSTORE : Opcodes.ISTORE, 0));
-        il.add(new FieldInsnNode(Opcodes.GETSTATIC, owner, wide ? LONG_STATE : INT_STATE,
-                wide ? "[J" : "[I"));
-        il.add(new InsnNode(Opcodes.ICONST_0));
+        if (opaque) {
+            il.add(new FieldInsnNode(Opcodes.GETSTATIC, owner, wide ? LONG_STATE : INT_STATE,
+                    wide ? "[J" : "[I"));
+            il.add(new InsnNode(Opcodes.ICONST_0));
+        }
         il.add(new VarInsnNode(wide ? Opcodes.LLOAD : Opcodes.ILOAD, 0));
-        il.add(new InsnNode(wide ? Opcodes.LASTORE : Opcodes.IASTORE));
+        il.add(opaque ? new InsnNode(wide ? Opcodes.LASTORE : Opcodes.IASTORE)
+                : new FieldInsnNode(Opcodes.PUTSTATIC, owner, wide ? LONG_STATE : INT_STATE, wide ? "J" : "I"));
     }
 
     private static void stateAddress(InsnList il, String owner, boolean wide) {
@@ -254,19 +257,6 @@ public final class CrossClassDispersionTransformer implements Transformer {
                     wide ? "([JI)J" : "([II)I", false));
         } else {
             il.add(new FieldInsnNode(Opcodes.GETSTATIC, owner, wide ? LONG_STATE : INT_STATE,
-                    wide ? "J" : "I"));
-        }
-    }
-
-    private static void writeState(InsnList il, String owner, boolean wide, boolean opaque, int local) {
-        if (opaque) {
-            il.add(new VarInsnNode(wide ? Opcodes.LSTORE : Opcodes.ISTORE, local));
-            stateAddress(il, owner, wide);
-            il.add(new VarInsnNode(wide ? Opcodes.LLOAD : Opcodes.ILOAD, local));
-            il.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, VAR_HANDLE, "setOpaque",
-                    wide ? "([JIJ)V" : "([III)V", false));
-        } else {
-            il.add(new FieldInsnNode(Opcodes.PUTSTATIC, owner, wide ? LONG_STATE : INT_STATE,
                     wide ? "J" : "I"));
         }
     }
@@ -296,14 +286,9 @@ public final class CrossClassDispersionTransformer implements Transformer {
             il.add(new LdcInsnNode(rotation));
             il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Long",
                     "rotateLeft", "(JI)J", false));
-            writeState(il, owner, true, opaqueState, 8);
+            il.add(new VarInsnNode(Opcodes.LSTORE, 8));
 
-            il.add(new VarInsnNode(Opcodes.LLOAD, 4));
-            il.add(new VarInsnNode(Opcodes.LLOAD, 6));
-            il.add(new InsnNode(Opcodes.LXOR));
-            il.add(new LdcInsnNode(rotation));
-            il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Long",
-                    "rotateLeft", "(JI)J", false));
+            il.add(new VarInsnNode(Opcodes.LLOAD, 8));
             il.add(new LdcInsnNode(rotation));
             il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Long",
                     "rotateRight", "(JI)J", false));
@@ -318,7 +303,7 @@ public final class CrossClassDispersionTransformer implements Transformer {
             il.add(new LdcInsnNode(mask));
             il.add(new InsnNode(Opcodes.LXOR));
             il.add(new InsnNode(Opcodes.LRETURN));
-            mn.maxLocals = opaqueState ? 10 : 8;
+            mn.maxLocals = 10;
             mn.maxStack = opaqueState ? 5 : 4;
         } else {
             int mask = rnd.nextInt();
@@ -338,14 +323,9 @@ public final class CrossClassDispersionTransformer implements Transformer {
             il.add(new LdcInsnNode(rotation));
             il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Integer",
                     "rotateLeft", "(II)I", false));
-            writeState(il, owner, false, opaqueState, 4);
+            il.add(new VarInsnNode(Opcodes.ISTORE, 4));
 
-            il.add(new VarInsnNode(Opcodes.ILOAD, 2));
-            il.add(new VarInsnNode(Opcodes.ILOAD, 3));
-            il.add(new InsnNode(Opcodes.IXOR));
-            il.add(new LdcInsnNode(rotation));
-            il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Integer",
-                    "rotateLeft", "(II)I", false));
+            il.add(new VarInsnNode(Opcodes.ILOAD, 4));
             il.add(new LdcInsnNode(rotation));
             il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Integer",
                     "rotateRight", "(II)I", false));
@@ -360,7 +340,7 @@ public final class CrossClassDispersionTransformer implements Transformer {
             il.add(new LdcInsnNode(mask));
             il.add(new InsnNode(Opcodes.IXOR));
             il.add(new InsnNode(Opcodes.IRETURN));
-            mn.maxLocals = opaqueState ? 5 : 4;
+            mn.maxLocals = 5;
             mn.maxStack = opaqueState ? 4 : 3;
         }
         return mn;

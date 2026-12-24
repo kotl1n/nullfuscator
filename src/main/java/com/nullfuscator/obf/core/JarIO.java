@@ -33,7 +33,10 @@ public final class JarIO {
             String prefix = applicationPrefix(entries);
             ctx.entryPrefix(prefix);
             for (JarEntry e : entries) {
-                if (e.isDirectory()) continue;
+                if (e.isDirectory()) {
+                    ctx.directoryEntries(true);
+                    continue;
+                }
                 byte[] data = readAll(jar.getInputStream(e));
                 String name = e.getName();
                 // Spring Boot and Fabric loaders map stored nested archives directly.
@@ -138,6 +141,9 @@ public final class JarIO {
             }
             var classes = ctx.snapshot();
             classes.sort(Comparator.comparing(cn -> cn.name));
+            if (ctx.directoryEntries()) {
+                writeDirectories(out, ctx, classes);
+            }
             var protectedBytes = new java.util.TreeMap<String, byte[]>();
             for (ClassNode cn : classes) {
                 byte[] bytes;
@@ -209,6 +215,24 @@ public final class JarIO {
         ZipEntry entry = new ZipEntry(name);
         entry.setTime(0L);
         return entry;
+    }
+
+    private static void writeDirectories(JarOutputStream out, ObfContext ctx, java.util.List<ClassNode> classes)
+            throws IOException {
+        var paths = new java.util.HashSet<>(ctx.resources().keySet());
+        classes.forEach(cn -> paths.add(ctx.entryPrefix() + cn.name));
+        var directories = new java.util.TreeSet<String>();
+        for (String path : paths) {
+            for (int end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1)) {
+                directories.add(path.substring(0, end + 1));
+            }
+        }
+        for (String directory : directories) {
+            ZipEntry entry = stableEntry(directory);
+            store(entry, new byte[0]);
+            out.putNextEntry(entry);
+            out.closeEntry();
+        }
     }
 
     private static void store(ZipEntry entry, byte[] data) {

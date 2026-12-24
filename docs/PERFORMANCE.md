@@ -1,5 +1,22 @@
 # Runtime and archive overhead comparison
 
+## Unreleased: cheaper generated code
+
+Measured on OpenJDK 21 with `-Xverify:all`, one JVM at a time, against the build immediately before the change. The mixed kernel covers parsing, collections, objects, interface calls, strings and exceptions. Strong is the median over seeds 1, 2, 4, 5 and 6 of a three-run median. Full uses seeds 1, 2 and 4, with three runs per seed before the change and a single run per seed after it.
+
+| Profile | Kernel | Before | After | Change |
+| --- | --- | ---: | ---: | ---: |
+| strong | mixed | 605.5 ms | 257.4 ms | -57% |
+| strong | branch-heavy | 184.4 ms | 90.2 ms | -51% |
+| full | mixed | 3018.3 ms | 1709.5 ms | -43% |
+| full | branch-heavy | 1144.7 ms | 527.5 ms | -54% |
+
+The unprotected mixed kernel takes about 35 ms, so full remains unsuitable for hot code. Repeated measurements of one build differ by about 5%, and single seeds by up to a factor of two.
+
+What changed in the protection: constants pass through at most three antiAI helpers instead of up to the whole set, and dispersion state no longer changes during a run. The number of helpers, encoded constants and dispersed operations is configured as before. Resistance to reverse engineering was not measured.
+
+Spring PetClinic with a sequential client showed no measurable latency difference between the original and balanced, strong or full (medians of 3.7-4.0 ms, taken before the changes above), because its time is spent in libraries, which are not obfuscated.
+
 ## 0.3.0: wider control-flow coverage
 
 Flattening used to skip almost every method with a switch, a `try` block or a reference local, so its cost rarely showed up. It now covers them, and the profiles pay for that protection. Dispatch code is excluded from dispersion and antiAI and gets two light encoding layers; without that rule the full profile was 4.3 times slower on the branch-heavy kernel with seed 3.

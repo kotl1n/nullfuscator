@@ -11,6 +11,7 @@ import org.objectweb.asm.tree.*;
 import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -114,7 +115,19 @@ public final class ClassRenamer implements Transformer {
             }));
         }
 
+        // Scanned packages come first: the destination of a subpackage starts with theirs.
         Map<String, String> packages = new HashMap<>();
+        List<String> scanned = ctx.keep().scannedPackages().stream()
+                .sorted(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder())).toList();
+        for (String root : scanned) {
+            // A retained package below the root would drop out of the scan if the root moved.
+            boolean movable = occupiedPackages.contains(root)
+                    && pinnedPackages.stream().noneMatch(pinned -> pinned.startsWith(root));
+            packages.put(root, movable ? newPackage(ctx, gen, parentOf(root, packages, prefix), depth, occupiedPackages) : root);
+        }
+
+        // Frameworks derive default bean names from the simple name, so it must not repeat.
+        Set<String> simpleNames = new HashSet<>();
         final Map<String, String> classMap = new HashMap<>();
         for (ClassNode cn : ctx.classes()) {
             if (!candidates.contains(cn.name)) {
@@ -125,13 +138,14 @@ public final class ClassRenamer implements Transformer {
             if (destination == null) {
                 destination = pkg;
                 if (!pinnedPackages.contains(pkg)) {
-                    do {
-                        destination = gen.nextRandomClass(prefix, ctx.random(), depth) + "/";
-                    } while (!occupiedPackages.add(destination));
+                    destination = newPackage(ctx, gen, parentOf(pkg, packages, prefix), depth, occupiedPackages);
                 }
                 packages.put(pkg, destination);
             }
-            String newName = gen.nextRandomClass(destination, ctx.random(), depth);
+            String newName;
+            do {
+                newName = gen.nextRandomClass(destination, ctx.random(), depth);
+            } while (!simpleNames.add(newName.substring(destination.length())));
             String name = cn.name;
             classMap.put(name, newName);
             ctx.mapping().recordClass(name, newName);
@@ -160,6 +174,26 @@ public final class ClassRenamer implements Transformer {
         rewriteMixinDescriptors(ctx, classMap);
 
         ctx.log().debug("classRenamer renamed " + classMap.size() + " classes");
+    }
+
+    private static String newPackage(ObfContext ctx, NameGenerator gen, String parent, int depth,
+                                     Set<String> occupied) {
+        String destination;
+        do {
+            destination = gen.nextRandomClass(parent, ctx.random(), depth) + "/";
+        } while (!occupied.add(destination));
+        return destination;
+    }
+
+    /** Destination of the closest scanned package above this one, or the common prefix. */
+    private static String parentOf(String pkg, Map<String, String> destinations, String prefix) {
+        for (int end = pkg.lastIndexOf('/', pkg.length() - 2); end > 0; end = pkg.lastIndexOf('/', end - 1)) {
+            String destination = destinations.get(pkg.substring(0, end + 1));
+            if (destination != null) {
+                return destination;
+            }
+        }
+        return prefix;
     }
 
     private static void sanitizeInnerClassLabels(ObfContext ctx, Map<String, String> classMap,

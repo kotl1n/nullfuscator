@@ -7,21 +7,15 @@ public final class DebugCheck {
     private DebugCheck() {
     }
 
-    private static volatile int cached = 0;
-    private static volatile long deadline;
+    // The arguments of a running JVM never change, and the JIT drops checks of a constant.
+    private static final boolean DETECTED = compute();
 
     private static boolean rejectAgents() {
         return false;
     }
 
     public static boolean detected() {
-        int c = cached;
-        if (c == 0 || (c != 1 && System.nanoTime() - deadline >= 0)) {
-            c = compute() ? 1 : 2;
-            deadline = System.nanoTime() + 5_000_000_000L;
-            cached = c;
-        }
-        return c == 1;
+        return DETECTED;
     }
 
     private static boolean compute() {

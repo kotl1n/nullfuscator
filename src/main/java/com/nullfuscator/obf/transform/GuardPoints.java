@@ -87,14 +87,10 @@ final class GuardPoints {
         }
         if (runtimeAllowed) {
             int bit = 1 << rnd.nextInt(32);
-            out.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/System",
-                    "currentTimeMillis", "()J", false));
-            out.add(new InsnNode(Opcodes.L2I));
             out.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Thread",
                     "currentThread", "()Ljava/lang/Thread;", false));
             out.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/System",
                     "identityHashCode", "(Ljava/lang/Object;)I", false));
-            out.add(new InsnNode(Opcodes.IXOR));
             out.add(OpaqueInts.push(1 + rnd.nextInt(31)));
             out.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/Integer",
                     "rotateLeft", "(II)I", false));

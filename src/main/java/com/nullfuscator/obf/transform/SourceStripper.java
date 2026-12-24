@@ -61,7 +61,7 @@ public final class SourceStripper implements Transformer {
 
                 if (stripVars && !isMixin) {
                     mn.localVariables = null;
-                    if (mn.parameters != null) {
+                    if (mn.parameters != null && !ctx.keepsParameters(cn, mn)) {
                         mn.parameters = null;
                     }
                 }

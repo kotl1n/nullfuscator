@@ -45,6 +45,7 @@ AI-proof claim is made.
 ## Configuration and compatibility
 
 - `constantEncodingPercent`: 0–100; zero leaves classes unchanged.
+- `maxChain`: 1–32, default 3; the most helper calls one encoded constant takes.
 - `decoyBranchPercent`: 0–100; share of encoded integer sites wrapped with an
   L4 decoy branch. Defaults to 15 at level 1 and 30 at levels 2–3. Zero disables
   decoys. Higher values add branches and archive size; measure the target workload.
