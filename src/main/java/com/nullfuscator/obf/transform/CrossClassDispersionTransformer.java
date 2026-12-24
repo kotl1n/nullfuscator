@@ -137,7 +137,8 @@ public final class CrossClassDispersionTransformer implements Transformer {
                             } while (ctx.getClass(name) != null);
 
                             ClassNode sink = buildSink(name, rnd, opaqueState);
-                            BytecodeNoise.decorateCarrier(sink, ctx);
+                            // Sink methods are capped by maxHelpers, so only the class shape is varied.
+                            BytecodeNoise.decorateShape(sink, ctx);
                             ctx.markDispersionCarrier(sink);
                             ctx.putClass(sink);
                             sinks.add(sink);

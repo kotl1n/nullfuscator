@@ -51,6 +51,21 @@ public final class BytecodeNoise {
 
     public static void decorateCarrier(ClassNode cn, ObfContext ctx) {
         Random rnd = ctx.random();
+        decorateShape(cn, ctx);
+
+        if (rnd.nextInt(100) < 60) {
+            addConstructor(cn, rnd);
+        }
+
+        int extraMethods = 1 + rnd.nextInt(3);
+        for (int i = 0; i < extraMethods; i++) {
+            cn.methods.add(generateDecoyMethod(cn.name, ctx.names().next(), rnd));
+        }
+    }
+
+    /** Varies a carrier without adding methods, for carriers whose method count is budgeted. */
+    public static void decorateShape(ClassNode cn, ObfContext ctx) {
+        Random rnd = ctx.random();
         if (rnd.nextInt(100) < 35) {
             if (cn.interfaces == null) {
                 cn.interfaces = new ArrayList<>();
@@ -62,22 +77,11 @@ public final class BytecodeNoise {
             }
         }
 
-        if (rnd.nextInt(100) < 60) {
-            addConstructor(cn, rnd);
-        }
-
         int extraFields = 1 + rnd.nextInt(3);
         for (int i = 0; i < extraFields; i++) {
             String name = ctx.names().next();
             FieldNode fn = generateDecoyField(name, rnd);
             cn.fields.add(fn);
-        }
-
-        int extraMethods = 1 + rnd.nextInt(3);
-        for (int i = 0; i < extraMethods; i++) {
-            String name = ctx.names().next();
-            MethodNode mn = generateDecoyMethod(cn.name, name, rnd);
-            cn.methods.add(mn);
         }
     }
 
@@ -143,7 +147,7 @@ public final class BytecodeNoise {
 
     private static MethodNode buildIntMathMethod(String name, Random rnd) {
         MethodNode mn = new MethodNode(Opcodes.ASM9,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 name, "(II)I", null, null);
         InsnList il = mn.instructions;
         int k1 = rnd.nextInt(0xffff);
@@ -163,7 +167,7 @@ public final class BytecodeNoise {
 
     private static MethodNode buildPredicateMethod(String name, Random rnd) {
         MethodNode mn = new MethodNode(Opcodes.ASM9,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 name, "(I)Z", null, null);
         InsnList il = mn.instructions;
         int mask = (1 << (1 + rnd.nextInt(15))) - 1;
@@ -184,7 +188,7 @@ public final class BytecodeNoise {
 
     private static MethodNode buildStringHashMethod(String name, Random rnd) {
         MethodNode mn = new MethodNode(Opcodes.ASM9,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 name, "(Ljava/lang/String;)I", null, null);
         InsnList il = mn.instructions;
         int seed = rnd.nextInt();
@@ -206,7 +210,7 @@ public final class BytecodeNoise {
 
     private static MethodNode buildLongMathMethod(String name, Random rnd) {
         MethodNode mn = new MethodNode(Opcodes.ASM9,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 name, "(J)J", null, null);
         InsnList il = mn.instructions;
         long k = rnd.nextLong() | 1L;
@@ -225,7 +229,7 @@ public final class BytecodeNoise {
 
     private static MethodNode buildClampMethod(String name, Random rnd) {
         MethodNode mn = new MethodNode(Opcodes.ASM9,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 name, "(III)I", null, null);
         InsnList il = mn.instructions;
         LabelNode lMax = new LabelNode();
@@ -251,7 +255,7 @@ public final class BytecodeNoise {
 
     private static MethodNode buildChecksumMethod(String name, Random rnd) {
         MethodNode mn = new MethodNode(Opcodes.ASM9,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 name, "([B)I", null, null);
         InsnList il = mn.instructions;
         LabelNode lNull = new LabelNode();
@@ -272,7 +276,7 @@ public final class BytecodeNoise {
 
     private static MethodNode buildObjectSelectorMethod(String name, Random rnd) {
         MethodNode mn = new MethodNode(Opcodes.ASM9,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
                 name, "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", null, null);
         InsnList il = mn.instructions;
         LabelNode lFirstNull = new LabelNode();

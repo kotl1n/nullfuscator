@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build and run bounded-growth and arithmetic differential tests offline (JDK 17+)."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,46 +11,32 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 subprocess.run(["python3", str(ROOT / "scripts/build.py")], check=True)
-subprocess.run(["python3", str(ROOT / "scripts/test-enums.py")], check=True)
-subprocess.run(["python3", str(ROOT / "scripts/test-compatibility.py")], check=True)
+suites = [subprocess.Popen(["python3", str(ROOT / "scripts" / name)])
+          for name in ("test-enums.py", "test-compatibility.py")]
+if any([suite.wait() for suite in suites]):
+    raise SystemExit("compatibility suites failed")
 with tempfile.TemporaryDirectory(prefix="growth-regression-") as temp:
     jar = ROOT / "build/nullfuscator-obf.jar"
+    tests = ROOT / "src/test/java/com/nullfuscator/obf"
     subprocess.run(["javac", "--release", "17", "-cp", str(jar), "-d", temp,
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/GrowthRegression.java"),
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/RuntimeOverheadRegression.java"),
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/CompactGrowthRegression.java"),
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/AntiAiRegression.java"),
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/SemanticCoreRegression.java"),
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/ClassRenamerRegression.java"),
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/MixinProtectionRegression.java"),
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/ReleaseHardeningRegression.java"),
-                    str(ROOT / "src/test/java/com/nullfuscator/obf/ConfigRegression.java")], check=True)
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.GrowthRegression"], check=True)
+                    *map(str, sorted(tests.glob("*.java")))], check=True)
 
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.CompactGrowthRegression"], check=True)
+    # Every *Regression class runs, so a new one cannot be left out of CI by accident.
+    def regression(name):
+        return name, subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp",
+                                     os.pathsep.join([temp, str(jar)]), "com.nullfuscator.obf." + name],
+                                    capture_output=True, text=True)
 
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.AntiAiRegression"], check=True)
-
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.SemanticCoreRegression"], check=True)
-
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.ConfigRegression"], check=True)
-
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.ClassRenamerRegression"], check=True)
-
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.MixinProtectionRegression"], check=True)
-
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.ReleaseHardeningRegression"], check=True)
-
-    subprocess.run(["java", "-Xverify:all", "-Xmx256m", "-cp", os.pathsep.join([temp, str(jar)]),
-                    "com.nullfuscator.obf.RuntimeOverheadRegression"], check=True)
+    names = sorted(path.stem for path in tests.glob("*Regression.java"))
+    failed = []
+    with ThreadPoolExecutor(max_workers=max(1, min(4, (os.cpu_count() or 2) // 2))) as pool:
+        for name, result in pool.map(regression, names):
+            print(result.stdout, end="")
+            if result.returncode:
+                failed.append(name)
+                print(f"FAIL {name}\n{result.stderr}")
+    if failed:
+        raise SystemExit("failed regressions: " + ", ".join(failed))
 
     work = Path(temp)
     source = work / "Smoke.java"
