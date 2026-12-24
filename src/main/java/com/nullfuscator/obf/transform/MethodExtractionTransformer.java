@@ -31,11 +31,7 @@ public final class MethodExtractionTransformer implements Transformer {
 
     @Override
     public void transform(ObfContext ctx) {
-        try (RelocationAccess access = new RelocationAccess(ctx)) {
-            transform(ctx, access);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
-        }
+        transform(ctx, new RelocationAccess(ctx));
     }
 
     private void transform(ObfContext ctx, RelocationAccess access) {
@@ -75,7 +71,7 @@ public final class MethodExtractionTransformer implements Transformer {
             }
 
             for (MethodNode mn : new ArrayList<>(owner.methods)) {
-                if (ctx.isHotPath(owner, mn)) {
+                if (ctx.isExcluded(id(), owner, mn) || ctx.keepsName(id(), owner, mn)) {
                     continue;
                 }
                 if (!eligible(owner, mn, minInstructions, subclassed)

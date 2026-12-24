@@ -9,9 +9,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -21,6 +18,7 @@ import java.util.Locale;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 
 public final class JarIO {
@@ -32,17 +30,28 @@ public final class JarIO {
         try (JarFile jar = new JarFile(input)) {
             // ZIP insertion order must not affect random draws in the pipeline.
             var entries = jar.stream().sorted(Comparator.comparing(JarEntry::getName)).toList();
+            String prefix = applicationPrefix(entries);
+            ctx.entryPrefix(prefix);
             for (JarEntry e : entries) {
                 if (e.isDirectory()) continue;
                 byte[] data = readAll(jar.getInputStream(e));
                 String name = e.getName();
+                // Spring Boot and Fabric loaders map stored nested archives directly.
+                if (e.getMethod() == ZipEntry.STORED && name.endsWith(".jar")) {
+                    ctx.storedResources().add(name);
+                }
 
-                if (name.endsWith(".class") && !name.startsWith("META-INF/")) {
+                if (name.startsWith(prefix) && name.endsWith(".class") && !name.startsWith("META-INF/")) {
                     try {
                         ClassReader cr = new ClassReader(data);
                         ClassNode cn = new ClassNode();
                         cr.accept(cn, ClassReader.EXPAND_FRAMES);
-                        ctx.putClass(cn);
+                        if (name.equals(prefix + cn.name + ".class")) {
+                            ctx.putClass(cn);
+                        } else {
+                            ctx.resources().put(name, data);
+                            ctx.log().warn("kept class stored outside its package path: " + name);
+                        }
                     } catch (RuntimeException ex) {
 
                         ctx.resources().put(name, data);
@@ -53,6 +62,18 @@ public final class JarIO {
                 }
             }
         }
+    }
+
+    // Launcher classes outside this directory cannot see application classes, so they stay untouched.
+    private static String applicationPrefix(java.util.List<JarEntry> entries) {
+        for (String prefix : new String[] { "BOOT-INF/classes/", "WEB-INF/classes/" }) {
+            for (JarEntry entry : entries) {
+                if (entry.getName().startsWith(prefix)) {
+                    return prefix;
+                }
+            }
+        }
+        return "";
     }
 
     public static void write(File output, ObfContext ctx) throws IOException {
@@ -104,15 +125,10 @@ public final class JarIO {
     }
 
     private static void writeArchive(OutputStream output, ObfContext ctx) throws IOException {
-        var urls = new ArrayList<URL>();
-        for (String lib : ctx.config().libs()) {
-            urls.add(Path.of(lib).toUri().toURL());
-        }
-        try (URLClassLoader loader = new URLClassLoader(urls.toArray(new URL[0]),
-                     HierarchyClassWriter.class.getClassLoader());
-             JarOutputStream out = new JarOutputStream(output)) {
+        String prefix = ctx.entryPrefix();
+        try (JarOutputStream out = new JarOutputStream(output)) {
             out.setLevel(java.util.zip.Deflater.BEST_COMPRESSION);
-            var hierarchy = new HierarchyClassWriter.Hierarchy(ctx.classMap(), loader);
+            var hierarchy = new HierarchyClassWriter.Hierarchy(ctx.classMap(), ctx.classPath());
             // JarInputStream only recognizes a manifest at the start of the archive.
             byte[] manifest = ctx.resources().get("META-INF/MANIFEST.MF");
             if (manifest != null) {
@@ -138,7 +154,7 @@ public final class JarIO {
                 if (ctx.integrityPlan() != null && ctx.integrityPlan().classes().contains(cn.name)) {
                     protectedBytes.put(cn.name, bytes);
                 } else {
-                    out.putNextEntry(stableEntry(cn.name + ".class"));
+                    out.putNextEntry(stableEntry(prefix + cn.name + ".class"));
                     out.write(bytes);
                     out.closeEntry();
                 }
@@ -148,7 +164,7 @@ public final class JarIO {
                 if (ctx.resources().containsKey(plan.resource())) throw new IOException("Integrity resource collision");
                 byte[] index = plan.seal(protectedBytes);
                 for (var entry : protectedBytes.entrySet()) {
-                    out.putNextEntry(stableEntry(entry.getKey() + ".class"));
+                    out.putNextEntry(stableEntry(prefix + entry.getKey() + ".class"));
                     out.write(entry.getValue());
                     out.closeEntry();
                 }
@@ -163,7 +179,11 @@ public final class JarIO {
                     removedSignatures++;
                     continue;
                 }
-                out.putNextEntry(stableEntry(entry.getKey()));
+                ZipEntry item = stableEntry(entry.getKey());
+                if (ctx.storedResources().contains(entry.getKey())) {
+                    store(item, entry.getValue());
+                }
+                out.putNextEntry(item);
                 out.write(entry.getValue());
                 out.closeEntry();
             }
@@ -189,6 +209,15 @@ public final class JarIO {
         ZipEntry entry = new ZipEntry(name);
         entry.setTime(0L);
         return entry;
+    }
+
+    private static void store(ZipEntry entry, byte[] data) {
+        CRC32 checksum = new CRC32();
+        checksum.update(data);
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(data.length);
+        entry.setCompressedSize(data.length);
+        entry.setCrc(checksum.getValue());
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

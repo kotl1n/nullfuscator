@@ -68,7 +68,7 @@ public final class ClassRenamer implements Transformer {
         Set<String> candidates = new HashSet<>();
         for (ClassNode cn : ctx.targets(id())) {
             String name = cn.name;
-            if (protectedNames.contains(name)) {
+            if (protectedNames.contains(name) || ctx.keepsName(cn)) {
                 continue;
             }
             if (!mixinBlob.isEmpty()) {
@@ -94,6 +94,9 @@ public final class ClassRenamer implements Transformer {
         for (ClassNode cn : ctx.classes()) {
             String pkg = packagePrefix(cn.name);
             occupiedPackages.add(pkg);
+            if (ctx.keep().keepsPackage(packagePrefix(ctx.originalName(cn.name)))) {
+                pinnedPackages.add(pkg);
+            }
             if (!candidates.contains(cn.name)) {
                 pinnedPackages.add(pkg);
             }
@@ -204,7 +207,8 @@ public final class ClassRenamer implements Transformer {
                 boolean changed = false;
 
                 for (String attribute : new String[] {
-                        "Main-Class", "Premain-Class", "Agent-Class", "Launcher-Agent-Class" }) {
+                        "Main-Class", "Start-Class", "Premain-Class", "Agent-Class",
+                        "Launcher-Agent-Class" }) {
                     String original = attributes.getValue(attribute);
                     if (original == null) {
                         continue;
@@ -229,7 +233,7 @@ public final class ClassRenamer implements Transformer {
     }
 
     private static void rewriteServiceDescriptors(ObfContext ctx, Map<String, String> classMap) {
-        final String root = "META-INF/services/";
+        final String root = ctx.entryPrefix() + "META-INF/services/";
         Map<String, byte[]> rewritten = new LinkedHashMap<>();
         int files = 0;
         int providers = 0;

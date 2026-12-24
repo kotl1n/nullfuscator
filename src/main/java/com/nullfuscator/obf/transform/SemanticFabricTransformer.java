@@ -55,7 +55,7 @@ public final class SemanticFabricTransformer implements Transformer {
         outer:
         for (ClassNode owner : original) {
             for (MethodNode method : owner.methods) {
-                if (ctx.isHotPath(owner, method)) {
+                if (ctx.isExcluded(id(), owner, method)) {
                     continue;
                 }
                 if (ctx.isSemanticCoreMethod(method)) {

@@ -39,7 +39,8 @@ public final class SourceStripper implements Transformer {
 
             boolean isMixin = ObfContext.isMixin(cn) || ctx.isMixinPackage(cn.name);
             boolean preserveSchema = cn.fields.stream().anyMatch(GsonSchemaTransformer::hasName)
-                    || isTypeToken(cn) || isMixin;
+                    || isTypeToken(cn) || isMixin
+                    || ctx.keep().keepsSignatures(ctx.originalName(cn.name));
 
             if (stripSignatures && !preserveSchema) {
                 cn.signature = null;

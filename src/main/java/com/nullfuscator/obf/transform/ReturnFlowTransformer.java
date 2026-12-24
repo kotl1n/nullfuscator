@@ -37,7 +37,7 @@ public final class ReturnFlowTransformer implements Transformer {
 
         for (ClassNode cn : ctx.targets(id())) {
             for (MethodNode mn : cn.methods) {
-                if (ctx.isHotPath(cn, mn)) {
+                if (ctx.isExcluded(id(), cn, mn)) {
                     continue;
                 }
                 if ((mn.access & (ACC_ABSTRACT | ACC_NATIVE)) != 0) {

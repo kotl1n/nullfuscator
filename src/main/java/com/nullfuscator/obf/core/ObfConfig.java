@@ -182,7 +182,23 @@ public final class ObfConfig {
     }
 
     public List<String> libs() {
-        return root.hasPathOrNull("libs") ? safeStringList(root, "libs") : Collections.emptyList();
+        if (!root.hasPathOrNull("libs")) {
+            return Collections.emptyList();
+        }
+        List<String> result = new ArrayList<>();
+        for (String path : safeStringList(root, "libs")) {
+            File[] jars = new File(path).listFiles((directory, name) -> name.endsWith(".jar"));
+            if (jars == null || jars.length == 0) {
+                result.add(path);
+                continue;
+            }
+            // Listing order is platform-dependent and would make builds irreproducible.
+            java.util.Arrays.sort(jars);
+            for (File jar : jars) {
+                result.add(jar.getPath());
+            }
+        }
+        return result;
     }
 
     public boolean exemptMixins() {

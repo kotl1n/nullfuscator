@@ -103,7 +103,7 @@ public final class FieldIndirectionTransformer implements Transformer {
             }
 
             for (MethodNode mn : new ArrayList<>(cn.methods)) {
-                if (ctx.isHotPath(cn, mn)) {
+                if (ctx.isExcluded(id(), cn, mn)) {
                     continue;
                 }
                 if (generated.contains(mn)) {

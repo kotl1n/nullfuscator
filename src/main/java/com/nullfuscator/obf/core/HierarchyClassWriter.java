@@ -1,12 +1,9 @@
 package com.nullfuscator.obf.core;
 
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,7 +16,7 @@ public final class HierarchyClassWriter extends ClassWriter {
     private final Hierarchy hierarchy;
 
     public HierarchyClassWriter(int flags, Map<String, ClassNode> classes) {
-        this(flags, new Hierarchy(classes, HierarchyClassWriter.class.getClassLoader()));
+        this(flags, new Hierarchy(classes, new ClassPathIndex(List.of(), List.of())));
     }
 
     HierarchyClassWriter(int flags, Hierarchy hierarchy) {
@@ -38,14 +35,14 @@ public final class HierarchyClassWriter extends ClassWriter {
         private static final String OBJECT = "java/lang/Object";
 
         private final Map<String, ClassNode> classes;
-        private final ClassLoader loader;
+        private final ClassPathIndex classPath;
         private final Map<String, Info> metadata = new HashMap<>();
         private final Map<String, Set<String>> ancestors = new HashMap<>();
         private final Map<Pair, String> commonTypes = new HashMap<>();
 
-        Hierarchy(Map<String, ClassNode> classes, ClassLoader loader) {
+        Hierarchy(Map<String, ClassNode> classes, ClassPathIndex classPath) {
             this.classes = classes;
-            this.loader = loader;
+            this.classPath = classPath;
         }
 
         String common(String a, String b) {
@@ -171,18 +168,13 @@ public final class HierarchyClassWriter extends ClassWriter {
                 result = new Info(node.superName, List.copyOf(node.interfaces),
                         (node.access & Opcodes.ACC_INTERFACE) != 0);
             } else {
-                // Read headers without defining or initializing dependency classes.
-                try (InputStream in = loader.getResourceAsStream(name + ".class")) {
-                    if (in == null) {
-                        throw new IllegalStateException(
-                                "Missing hierarchy type " + name + "; add its dependency to libs");
-                    }
-                    ClassReader reader = new ClassReader(in);
-                    result = new Info(reader.getSuperName(), List.of(reader.getInterfaces()),
-                            (reader.getAccess() & Opcodes.ACC_INTERFACE) != 0);
-                } catch (IOException e) {
-                    throw new IllegalStateException("Cannot read hierarchy type " + name, e);
+                ClassNode header = classPath.header(name);
+                if (header == null) {
+                    throw new IllegalStateException(
+                            "Missing hierarchy type " + name + "; add its dependency to libs");
                 }
+                result = new Info(header.superName, List.copyOf(header.interfaces),
+                        (header.access & Opcodes.ACC_INTERFACE) != 0);
             }
 
             metadata.put(name, result);

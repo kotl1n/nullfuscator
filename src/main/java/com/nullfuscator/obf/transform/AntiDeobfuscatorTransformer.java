@@ -175,7 +175,7 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
                     if (mn.name.equals("<clinit>")) continue;
 
                     if (mn.name.equals("<init>")) continue;
-                    if (!ctx.isInputMethod(mn) || ctx.isHotPath(cn, mn)) continue;
+                    if (!ctx.isInputMethod(mn) || ctx.isExcluded(id(), cn, mn)) continue;
                     if (mn.instructions == null || mn.instructions.size() == 0) continue;
 
                     if (trapException == null) trapException = cachedTrapException(cn, ctx, rnd, fieldKeys);

@@ -73,7 +73,7 @@ public final class FieldRenamer implements Transformer {
             }
 
             for (FieldNode fn : cn.fields) {
-                if (cannotRenameMixinField(cn, fn)) {
+                if (cannotRenameMixinField(cn, fn) || ctx.keepsName(id(), cn, fn)) {
                     continue;
                 }
                 if (section.getBoolean("annotatedOnly", false) && !GsonSchemaTransformer.hasName(fn)) {

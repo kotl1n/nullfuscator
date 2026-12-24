@@ -64,8 +64,8 @@ NULLFUSCATOR has 31 configurable transformation passes organized into focused de
   |  2. Semantic Protection  |  -> semanticCore, semanticFabric, antiDebug,
   |                          |     runtimeIntegrity
   +--------------------------+
-  |  3. Control Flow Warp    |  -> flatten, bogusJump, switchFlow,
-  |                          |     returnFlow, exceptionReturn
+  |  3. Control Flow Warp    |  -> flatten, mangledJump, flowSwitch,
+  |                          |     integerReturn, exceptionReturn
   +--------------------------+
   |  4. Constant Protection  |  -> stringEncryption (rolling XOR),
   |                          |     numberEncryption (polymorphic math),
@@ -94,9 +94,10 @@ NULLFUSCATOR has 31 configurable transformation passes organized into focused de
 | **Stripping** | `sourceStrip` | Removes SourceFile, SourceDebugExtension, LineNumberTable, and LocalVariableTable attributes. |
 | | `recordMetadata` | Erases Java 14+ Record component metadata into plain class structures without breaking access. |
 | **Control Flow** | `flatten` | Flattens basic execution blocks into a unified switch state-machine dispatcher. |
-| | `bogusJump` | Injects opaque branch predicates whose conditions evaluate identically at runtime. |
-| | `switchFlow` | Converts linear code paths into mutated lookup/table switch topologies. |
-| | `returnFlow` | Unifies multiple return vectors into synthesized common exits. |
+| | `safeControlFlow` | Adds opaque predicates at statement boundaries without changing the stack shape. |
+| | `mangledJump` | Injects opaque branch predicates whose conditions evaluate identically at runtime. |
+| | `flowSwitch` | Converts linear code paths into mutated lookup/table switch topologies. |
+| | `integerReturn` | Unifies multiple integer returns into synthesized common exits. |
 | | `exceptionReturn` | Replaces standard typed returns with caught control-flow exception dispatch. |
 | **Encryption** | `stringEncryption` | Encrypts string literals using per-site rolling XOR keys with polymorphic runtime decoders. |
 | | `numberEncryption` | Converts numeric constants into dynamic algebraic identities and runtime helpers. |
@@ -147,6 +148,23 @@ defaults {
 ```
 
 `defaults.exempt` applies to every transformation. A section-level `exempt` list adds rules without replacing the shared list. `defaults.naming` applies to `classRenamer`, `methodRenamer`, `fieldRenamer`, and `recordMetadata`; values declared in a section override the shared values.
+
+### Keeping names
+
+Reflection whose names are visible in the bytecode needs no rules. `Class.forName("a.B")`, `loadClass`, `getField`/`getMethod`, `Atomic*FieldUpdater`, `MethodHandles.Lookup.find*` and helper methods that forward their parameters to them are resolved automatically: class literals follow the renamed class, looked-up members keep their names. JNI classes, classes named in `.properties`/`.xml`/`.yml`/`.json` resources and packages used for relative `getResource` lookups are kept as well. Preflight reports lookups whose names are computed at run time; pin their targets explicitly:
+
+```hocon
+keep {
+  names = [
+    "class{^com/acme/api/}"                    # class and all its members
+    "method{^com/acme/Handler#on[A-Z]}"        # owner#name(descriptor)
+    "field{^com/acme/Dto#}"                    # owner#name:descriptor
+    "annotation{^Lcom/acme/Keep;$}"            # annotated classes, methods and fields
+  ]
+}
+```
+
+`keep.names` only affects names; the code is still protected. The same four selectors work in every section's `exempt` list, where they exclude the class or member from that pass. All selectors match original names. Unknown sections and options are reported as warnings.
 
 Class renaming preserves access flags and keeps distinct packages separate. Packages containing retained classes, including a retained main class, keep their original package path. Other packages receive distinct opaque paths under `classRenamer.prefix`. Method extraction and relocation skip bodies that cannot legally access their dependencies from a carrier class.
 
@@ -252,7 +270,7 @@ nullfuscator <input.jar> [output.jar] [options]
 | `--output` | `-o` | `<path>` | Output JAR destination (defaults to `<input>-obf.jar`). |
 | `--preset` | `-p` | `<name>` | Built-in preset (`light`, `balanced`, `strong`, `full`); defaults to `light` when no config is supplied. |
 | `--config` | `-c` | `<path>` | Custom HOCON profile or preset name. Can be combined with `-p` for overrides. |
-| `--lib` | `-l` | `<path>` | External dependency JAR for classpath analysis (repeatable or comma-separated). |
+| `--lib` | `-l` | `<path>` | External dependency JAR, or a directory of JARs, for classpath analysis (repeatable or comma-separated). |
 | `--seed` | `-s` | `<long>` | Fixed seed for reproducible obfuscation. If omitted, uses `SecureRandom`. |
 | `--mapping` | `-m` | `<path>` | ProGuard-compatible mapping destination (defaults to `<output>.map`). |
 | `--no-mapping`| `-M` | — | Explicitly disables mapping file generation. |

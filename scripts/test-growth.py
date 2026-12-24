@@ -12,7 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 subprocess.run(["python3", str(ROOT / "scripts/build.py")], check=True)
 suites = [subprocess.Popen(["python3", str(ROOT / "scripts" / name)])
-          for name in ("test-enums.py", "test-compatibility.py")]
+          for name in ("test-enums.py", "test-compatibility.py", "test-reflection.py")]
 if any([suite.wait() for suite in suites]):
     raise SystemExit("compatibility suites failed")
 with tempfile.TemporaryDirectory(prefix="growth-regression-") as temp:

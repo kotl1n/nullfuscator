@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Resolved reflective lookups by constant name automatically, including through helper methods: class literals follow the renamed class, members keep their names. Previously strong and full broke `Class.forName`, `getField`, `getMethod`, field updaters and `Lookup.find*`.
+- Added `keep.names` with class, method, field and annotation selectors, and made method, field and annotation selectors work in every `exempt` list, where they used to be ignored silently.
+- Kept JNI classes, classes named in configuration resources, packages used for relative resources, and generic signatures read by super type tokens.
+- Fixed virtual renaming of a method that a subclass uses to satisfy a library interface.
+- Supported Spring Boot and WAR layouts, `Start-Class` and stored nested JARs.
+- Analysed dependencies without exposing the obfuscator's bundled ASM and Typesafe Config; `--lib` accepts a directory.
+- Reported unknown configuration sections and options with a suggestion, and corrected the pass names in the README.
+- Scaled the light and balanced growth budgets with input size, so small archives no longer abort.
+- Accepted archives whose only versioned class is a module descriptor.
+- Kept `mangledJump` away from Mixin classes; the exclusion used a name that matched no pass.
+- Restored the dispersion helper budget, ran every regression in CI and added JDK 25.
+
 ## 0.2.6
 
 - antiAI L1: gave each Feistel helper a distinct round-function flavor (rotate/multiply, multiply-xor-shift, mixed boolean-arithmetic, rotate-xor) so no single inverse template recovers every site. Invertibility is preserved for any round function; the compile-time and emitted forms mirror each other bit-for-bit.

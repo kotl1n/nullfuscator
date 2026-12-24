@@ -6,11 +6,6 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 
-import java.io.InputStream;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -19,9 +14,11 @@ import java.util.Set;
 public final class Preflight {
     private Preflight() { }
 
-    public static void run(ObfContext ctx) throws Exception {
+    public static void run(ObfContext ctx) {
         boolean multiReleaseClasses = ctx.resources().keySet().stream()
-                .anyMatch(p -> p.startsWith("META-INF/versions/") && p.endsWith(".class"));
+                .anyMatch(p -> p.startsWith("META-INF/versions/") && p.endsWith(".class")
+                        && !p.endsWith("/module-info.class"));
+        for (String problem : ConfigSchema.problems(ctx.config())) warn(ctx, problem);
         if (multiReleaseClasses && ctx.config().section("classRenamer").enabled()
                 && !ctx.config().section("compatibility").getBoolean("allowMultiReleaseRename", false)) {
             throw new IllegalArgumentException("classRenamer with META-INF/versions class overrides is unsafe; "
@@ -34,15 +31,11 @@ public final class Preflight {
         checkDynamicContracts(ctx);
     }
 
-    private static void checkHierarchy(ObfContext ctx) throws Exception {
-        List<URL> urls = new ArrayList<>();
-        for (String lib : ctx.config().libs()) urls.add(Path.of(lib).toUri().toURL());
+    private static void checkHierarchy(ObfContext ctx) {
         Set<String> missing = new LinkedHashSet<>();
-        try (URLClassLoader loader = new URLClassLoader(urls.toArray(URL[]::new), Preflight.class.getClassLoader())) {
-            for (ClassNode cn : ctx.classes()) {
-                if (cn.superName != null && !available(ctx, loader, cn.superName)) missing.add(cn.superName);
-                for (String itf : cn.interfaces) if (!available(ctx, loader, itf)) missing.add(itf);
-            }
+        for (ClassNode cn : ctx.classes()) {
+            if (cn.superName != null && !available(ctx, cn.superName)) missing.add(cn.superName);
+            for (String itf : cn.interfaces) if (!available(ctx, itf)) missing.add(itf);
         }
         if (!missing.isEmpty()) {
             String sample = missing.stream().limit(8).reduce((a, b) -> a + ", " + b).orElse("");
@@ -57,10 +50,8 @@ public final class Preflight {
         }
     }
 
-    private static boolean available(ObfContext ctx, ClassLoader loader, String name) {
-        if (ctx.getClass(name) != null) return true;
-        try (InputStream in = loader.getResourceAsStream(name + ".class")) { return in != null; }
-        catch (Exception ignored) { return false; }
+    private static boolean available(ObfContext ctx, String name) {
+        return ctx.getClass(name) != null || ctx.classPath().contains(name);
     }
 
     private static void checkGson(ObfContext ctx) {
@@ -94,25 +85,11 @@ public final class Preflight {
         if (!ctx.config().section("classRenamer").enabled()
                 && !ctx.config().section("methodRenamer").enabled()
                 && !ctx.config().section("fieldRenamer").enabled()) return;
-        Set<String> risky = new LinkedHashSet<>();
-        for (ClassNode cn : ctx.classes()) {
-            boolean dynamic = cn.methods.stream().anyMatch(method -> {
-                if ((method.access & org.objectweb.asm.Opcodes.ACC_NATIVE) != 0) return true;
-                for (AbstractInsnNode insn : method.instructions.toArray()) {
-                    if (!(insn instanceof MethodInsnNode call)) continue;
-                    if (call.owner.equals("java/lang/Class") && (call.name.equals("forName")
-                            || call.name.startsWith("getDeclared"))) return true;
-                    if (call.owner.equals("java/util/ServiceLoader") && call.name.equals("load")) return true;
-                    if (call.owner.startsWith("java/lang/reflect/")
-                            || call.owner.startsWith("java/lang/invoke/MethodHandles$Lookup")) return true;
-                }
-                return false;
-            });
-            if (dynamic) risky.add(cn.name);
-        }
-        if (!risky.isEmpty()) warn(ctx, "renaming requires reviewed keep/exempt rules for " + risky.size()
-                + " reflection, ServiceLoader, MethodHandles or JNI class(es), for example "
-                + risky.iterator().next());
+        Set<String> unresolved = ctx.keep().unresolvedLookups();
+        if (!unresolved.isEmpty()) warn(ctx, "renaming cannot follow " + unresolved.size()
+                + " reflective lookup(s) whose name is computed at run time, for example "
+                + unresolved.stream().sorted().findFirst().orElseThrow()
+                + "; add keep.names selectors for their targets");
     }
 
     private static boolean annotationsUseGson(List<AnnotationNode> annotations) {

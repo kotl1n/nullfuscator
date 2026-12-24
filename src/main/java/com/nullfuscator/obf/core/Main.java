@@ -257,6 +257,7 @@ public final class Main {
             }
             throw e;
         } finally {
+            ctx.close();
             if (reportFile != null) {
                 File parent = reportFile.getAbsoluteFile().getParentFile();
                 if (parent != null) {
@@ -319,31 +320,13 @@ public final class Main {
             if (typo.startsWith("--") != flag.startsWith("--")) {
                 continue;
             }
-            int d = levenshtein(typo, flag);
+            int d = ConfigSchema.levenshtein(typo, flag);
             if (d < minDistance && d <= 3) {
                 minDistance = d;
                 best = flag;
             }
         }
         return best;
-    }
-
-    private static int levenshtein(String a, String b) {
-        int[] costs = new int[b.length() + 1];
-        for (int j = 0; j <= b.length(); j++) {
-            costs[j] = j;
-        }
-        for (int i = 1; i <= a.length(); i++) {
-            costs[0] = i;
-            int nw = i - 1;
-            for (int j = 1; j <= b.length(); j++) {
-                int cj = Math.min(1 + Math.min(costs[j], costs[j - 1]),
-                        a.charAt(i - 1) == b.charAt(j - 1) ? nw : nw + 1);
-                nw = costs[j];
-                costs[j] = cj;
-            }
-        }
-        return costs[b.length()];
     }
 
     private static void presets() {
@@ -429,8 +412,10 @@ public final class Main {
         RunReport report = new RunReport(0L, input.length());
         ctx.report(report);
 
-        JarIO.read(input, ctx);
-        Preflight.run(ctx);
+        try (ctx) {
+            JarIO.read(input, ctx);
+            Preflight.run(ctx);
+        }
 
         System.out.println("[✓] Preflight check PASSED for " + input.getName());
         System.out.println("    Classes: " + ctx.classes().size());
@@ -458,7 +443,7 @@ public final class Main {
                   -o, --output <path>        Output JAR destination (default: <input>-obf.jar)
                   -p, --preset <name>        Built-in preset: light (default), balanced, strong, full
                   -c, --config <path>        Custom HOCON configuration profile or preset name
-                  -l, --lib <path>           External library JAR for hierarchy analysis (repeatable)
+                  -l, --lib <path>           Library JAR or directory of JARs for hierarchy analysis (repeatable)
                   -s, --seed <long>          Deterministic seed for reproducible builds (default: random)
 
                 MAPPING & REPORTING:
@@ -628,6 +613,8 @@ public final class Main {
         List<Transformer> p = new ArrayList<>();
 
         p.add(new com.nullfuscator.obf.transform.GsonSchemaTransformer());
+
+        p.add(new ReflectionLiteralTransformer());
 
         p.add(new SourceStripper());
 

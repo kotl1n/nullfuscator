@@ -29,11 +29,7 @@ public final class MethodRelocationTransformer implements Transformer {
 
     @Override
     public void transform(ObfContext ctx) {
-        try (RelocationAccess access = new RelocationAccess(ctx)) {
-            transform(ctx, access);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
-        }
+        transform(ctx, new RelocationAccess(ctx));
     }
 
     private void transform(ObfContext ctx, RelocationAccess access) {
@@ -56,7 +52,7 @@ public final class MethodRelocationTransformer implements Transformer {
                 continue;
             }
             for (MethodNode mn : cn.methods) {
-                if (ctx.isHotPath(cn, mn)) {
+                if (ctx.isExcluded(id(), cn, mn)) {
                     continue;
                 }
                 int score = eligibleScore(mn, minInstructions);

@@ -43,7 +43,7 @@ public final class FlatteningTransformer implements Transformer {
 
         for (ClassNode cn : ctx.targets(id())) {
             for (MethodNode mn : cn.methods) {
-                if (ctx.isHotPath(cn, mn)) {
+                if (ctx.isExcluded(id(), cn, mn)) {
                     continue;
                 }
                 if ((mn.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {

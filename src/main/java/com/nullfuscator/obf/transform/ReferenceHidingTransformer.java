@@ -107,7 +107,7 @@ public final class ReferenceHidingTransformer implements Transformer {
 
             classLoop:
             for (MethodNode mn : new java.util.ArrayList<>(cn.methods)) {
-                if (!ctx.isInputMethod(mn) || ctx.isHotPath(cn, mn)) {
+                if (!ctx.isInputMethod(mn) || ctx.isExcluded(id(), cn, mn)) {
                     continue;
                 }
                 if ((mn.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {

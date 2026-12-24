@@ -48,7 +48,7 @@ public final class ExceptionReturnTransformer implements Transformer {
                 continue;
             }
             for (MethodNode mn : cn.methods) {
-                if (!ctx.isInputMethod(mn) || ctx.isHotPath(cn, mn)) {
+                if (!ctx.isInputMethod(mn) || ctx.isExcluded(id(), cn, mn)) {
                     continue;
                 }
                 int count = eligibleReturnCount(mn);

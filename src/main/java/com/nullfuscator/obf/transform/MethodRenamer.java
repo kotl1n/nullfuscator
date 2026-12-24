@@ -4,17 +4,11 @@ import com.nullfuscator.obf.core.ObfContext;
 import com.nullfuscator.obf.core.Transformer;
 import com.nullfuscator.obf.util.NameGenerator;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.*;
 
 public final class MethodRenamer implements Transformer {
@@ -40,14 +34,6 @@ public final class MethodRenamer implements Transformer {
 
     @Override
     public void transform(ObfContext ctx) {
-        try (URLClassLoader loader = buildLibLoader(ctx)) {
-            transform(ctx, loader);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot close method-renaming dependencies", e);
-        }
-    }
-
-    private void transform(ObfContext ctx, ClassLoader libLoader) {
         var section = ctx.config().section(id());
         int depth = Math.max(1, Math.min(32, section.getInt("depth", 8)));
         boolean renameVirtual = section.getBoolean("renameVirtual", false);
@@ -82,6 +68,7 @@ public final class MethodRenamer implements Transformer {
             targetOwners.add(cn.name);
         }
 
+        Contracts contracts = new Contracts(ctx);
         int skippedLib = 0;
         for (ClassNode cn : targets) {
             if ((cn.access & Opcodes.ACC_ANNOTATION) != 0) {
@@ -97,10 +84,10 @@ public final class MethodRenamer implements Transformer {
                 if (isRecordAccessor(cn, mn)) {
                     continue;
                 }
-                if (cannotRenameMixinMethod(cn, mn)) {
+                if (cannotRenameMixinMethod(cn, mn) || ctx.keepsName(id(), cn, mn)) {
                     continue;
                 }
-                if (matchesNonOwnedSuper(cn.name, mn.name, mn.desc, all, superOf, ifacesOf, libLoader)) {
+                if (contracts.inherited(cn.name).covers(mn)) {
                     skippedLib++;
                     continue;
                 }
@@ -134,8 +121,8 @@ public final class MethodRenamer implements Transformer {
                             || isRecordAccessor(cn, mn)
                             || cannotRenameMixinMethod(cn, mn)
                             || (!renamePublic && (mn.access & Opcodes.ACC_PUBLIC) != 0)
-                            || matchesNonOwnedSuper(cn.name, mn.name, mn.desc,
-                                    all, superOf, ifacesOf, libLoader)) {
+                            || ctx.keepsName(id(), cn, mn)
+                            || contracts.reachable(cn.name).covers(mn)) {
                         safe = false;
                         break;
                     }
@@ -304,118 +291,99 @@ public final class MethodRenamer implements Transformer {
         return false;
     }
 
-    private static boolean matchesNonOwnedSuper(String owner, String name, String desc,
-                                                Map<String, ClassNode> all,
-                                                Map<String, String> superOf,
-                                                Map<String, List<String>> ifacesOf,
-                                                ClassLoader libLoader) {
-        Deque<String> work = new ArrayDeque<>();
-        Set<String> seen = new HashSet<>();
-        enqueueOwnedSupers(owner, all, superOf, ifacesOf, work, seen);
+    /** Methods an external supertype declares; {@code open} when part of the hierarchy is missing. */
+    private record Contract(Set<String> methods, boolean open) {
 
-        while (!work.isEmpty()) {
-            String s = work.poll();
-            if (s == null || !seen.add(s)) {
-                continue;
-            }
+        static final Contract NONE = new Contract(Set.of(), false);
 
-            ClassNode ocn = all.get(s);
-            if (ocn != null) {
-                enqueueOwnedSupers(s, all, superOf, ifacesOf, work, seen);
-                continue;
-            }
-
-            Class<?> c = tryLoad(s, libLoader);
-            if (c == null) {
-                return true;
-            }
-            if (declaresMethod(c, name, desc)) {
-                return true;
-            }
-            enqueueReflectiveSupers(c, work);
+        boolean covers(MethodNode mn) {
+            return open || methods.contains(mn.name + mn.desc);
         }
-        return false;
+
+        Contract merge(Contract other) {
+            if (other == NONE || other == this) {
+                return this;
+            }
+            if (this == NONE) {
+                return other;
+            }
+            Set<String> union = new HashSet<>(methods);
+            union.addAll(other.methods);
+            return new Contract(union, open || other.open);
+        }
     }
 
-    private static void enqueueOwnedSupers(String type, Map<String, ClassNode> all,
-                                           Map<String, String> superOf,
-                                           Map<String, List<String>> ifacesOf,
-                                           Deque<String> work, Set<String> seen) {
-        String sup = superOf.get(type);
-        if (sup == null) {
-            ClassNode cn = all.get(type);
-            if (cn != null && cn.superName != null) {
-                sup = cn.superName;
-            }
-        }
-        if (sup != null && !seen.contains(sup)) {
-            work.add(sup);
-        }
+    private static final class Contracts {
 
-        List<String> ifs = ifacesOf.get(type);
-        if (ifs == null) {
-            ClassNode cn = all.get(type);
-            if (cn != null) {
-                ifs = cn.interfaces;
-            }
-        }
-        if (ifs != null) {
-            for (String i : ifs) {
-                if (!seen.contains(i)) {
-                    work.add(i);
+        private final ObfContext ctx;
+        private final Map<String, Contract> inherited = new HashMap<>();
+        private final Map<String, Contract> reachable = new HashMap<>();
+        private final Map<String, List<String>> subtypes = new HashMap<>();
+
+        Contracts(ObfContext ctx) {
+            this.ctx = ctx;
+            for (ClassNode cn : ctx.classes()) {
+                if (cn.superName != null) {
+                    subtypes.computeIfAbsent(cn.superName, key -> new ArrayList<>()).add(cn.name);
+                }
+                for (String itf : cn.interfaces) {
+                    subtypes.computeIfAbsent(itf, key -> new ArrayList<>()).add(cn.name);
                 }
             }
         }
-    }
 
-    private static void enqueueReflectiveSupers(Class<?> c, Deque<String> work) {
-        Class<?> sup = c.getSuperclass();
-        if (sup != null) {
-            work.add(sup.getName().replace('.', '/'));
-        }
-        for (Class<?> i : c.getInterfaces()) {
-            work.add(i.getName().replace('.', '/'));
-        }
-    }
-
-    private static boolean declaresMethod(Class<?> c, String name, String desc) {
-        try {
-            for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
-                if (m.getName().equals(name) && Type.getMethodDescriptor(m).equals(desc)) {
-                    return true;
+        /** Contracts of the type's own external supertypes. */
+        Contract inherited(String type) {
+            Contract cached = inherited.get(type);
+            if (cached != null) {
+                return cached;
+            }
+            inherited.put(type, Contract.NONE);
+            ClassNode node = ctx.getClass(type);
+            boolean external = node == null;
+            if (external) {
+                node = ctx.classPath().header(type);
+            }
+            if (node == null) {
+                Contract unknown = new Contract(Set.of(), true);
+                inherited.put(type, unknown);
+                return unknown;
+            }
+            Contract result = Contract.NONE;
+            if (external) {
+                Set<String> declared = new HashSet<>();
+                for (MethodNode mn : node.methods) {
+                    declared.add(mn.name + mn.desc);
                 }
+                result = new Contract(declared, false);
             }
-        } catch (Throwable ignored) {
-            return true;
+            if (node.superName != null) {
+                result = result.merge(inherited(node.superName));
+            }
+            for (String itf : node.interfaces) {
+                result = result.merge(inherited(itf));
+            }
+            inherited.put(type, result);
+            return result;
         }
-        return false;
-    }
 
-    private static Class<?> tryLoad(String internalName, ClassLoader loader) {
-        try {
-            return Class.forName(internalName.replace('/', '.'), false, loader);
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static URLClassLoader buildLibLoader(ObfContext ctx) {
-        List<URL> urls = new ArrayList<>();
-        for (String p : ctx.config().libs()) {
-            if (p == null || p.isEmpty()) {
-                continue;
+        /**
+         * Also covers every subtype: a class can satisfy an external interface with a method
+         * it only inherits, so renaming that method would leave the interface unimplemented.
+         */
+        Contract reachable(String type) {
+            Contract cached = reachable.get(type);
+            if (cached != null) {
+                return cached;
             }
-            try {
-                File f = new File(p);
-                if (f.exists()) {
-                    urls.add(f.toURI().toURL());
-                }
-            } catch (Exception ignored) {
-                // Ignore malformed library paths.
+            reachable.put(type, Contract.NONE);
+            Contract result = inherited(type);
+            for (String subtype : subtypes.getOrDefault(type, List.of())) {
+                result = result.merge(reachable(subtype));
             }
+            reachable.put(type, result);
+            return result;
         }
-        ClassLoader parent = MethodRenamer.class.getClassLoader();
-        return new URLClassLoader(urls.toArray(new URL[0]), parent);
     }
 
     private static String key(String owner, String name, String desc) {

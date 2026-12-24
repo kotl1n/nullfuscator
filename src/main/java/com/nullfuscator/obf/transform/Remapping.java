@@ -48,7 +48,10 @@ public final class Remapping {
         if (data != null) {
             try {
                 java.util.jar.Manifest mf = new java.util.jar.Manifest(new ByteArrayInputStream(data));
-                String mc = mf.getMainAttributes().getValue("Main-Class");
+                String mc = mf.getMainAttributes().getValue("Start-Class");
+                if (mc == null) {
+                    mc = mf.getMainAttributes().getValue("Main-Class");
+                }
                 if (mc != null) {
                     mc = mc.trim();
                     if (!mc.isEmpty()) {

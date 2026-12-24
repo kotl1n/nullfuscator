@@ -6,12 +6,14 @@ import java.util.regex.Pattern;
 
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
 public final class ExemptMatcher {
 
     private final List<Pattern> classPatterns = new ArrayList<>();
     private final List<Pattern> methodPatterns = new ArrayList<>();
+    private final List<Pattern> fieldPatterns = new ArrayList<>();
     private final List<Pattern> annotationPatterns = new ArrayList<>();
     private final List<String> literalPrefixes = new ArrayList<>();
 
@@ -31,8 +33,8 @@ public final class ExemptMatcher {
                 methodPatterns.add(Pattern.compile(p.substring("method{".length(), p.length() - 1)));
             } else if (p.startsWith("annotation{") && p.endsWith("}")) {
                 annotationPatterns.add(Pattern.compile(p.substring("annotation{".length(), p.length() - 1)));
-            } else if (p.startsWith("field{")) {
-                // Field selectors are reserved for the keep-rule implementation.
+            } else if (p.startsWith("field{") && p.endsWith("}")) {
+                fieldPatterns.add(Pattern.compile(p.substring("field{".length(), p.length() - 1)));
             } else {
                 literalPrefixes.add(p.replace('.', '/'));
             }
@@ -47,6 +49,23 @@ public final class ExemptMatcher {
             }
         }
         return false;
+    }
+
+    /** Field selectors match {@code owner#name:descriptor}. */
+    public boolean matchesField(String owner, String name, String descriptor) {
+        String qualified = owner + "#" + name + ":" + descriptor;
+        for (Pattern p : fieldPatterns) {
+            if (p.matcher(qualified).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean matchesAnnotations(ClassNode owner, FieldNode field) {
+        return matchesAnnotations(owner, (MethodNode) null) || !annotationPatterns.isEmpty()
+                && (matchesAnnotations(field.visibleAnnotations)
+                || matchesAnnotations(field.invisibleAnnotations));
     }
 
     public boolean matchesAnnotations(ClassNode owner, MethodNode method) {
@@ -97,7 +116,7 @@ public final class ExemptMatcher {
     }
 
     public boolean isEmpty() {
-        return classPatterns.isEmpty() && methodPatterns.isEmpty()
+        return classPatterns.isEmpty() && methodPatterns.isEmpty() && fieldPatterns.isEmpty()
                 && annotationPatterns.isEmpty() && literalPrefixes.isEmpty();
     }
 }

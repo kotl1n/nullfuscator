@@ -1,35 +1,20 @@
 package com.nullfuscator.obf.transform;
 
 import com.nullfuscator.obf.core.ObfContext;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ConstantDynamic;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.*;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
-final class RelocationAccess implements AutoCloseable {
+final class RelocationAccess {
     private final ObfContext ctx;
-    private final URLClassLoader loader;
-    private final Map<String, ClassNode> dependencies = new HashMap<>();
 
-    RelocationAccess(ObfContext ctx) throws IOException {
+    RelocationAccess(ObfContext ctx) {
         this.ctx = ctx;
-        URL[] urls = new URL[ctx.config().libs().size()];
-        for (int i = 0; i < urls.length; i++) {
-            urls[i] = Path.of(ctx.config().libs().get(i)).toUri().toURL();
-        }
-        loader = new URLClassLoader(urls, RelocationAccess.class.getClassLoader());
     }
 
     boolean canMove(ClassNode owner, MethodNode method) {
@@ -134,23 +119,6 @@ final class RelocationAccess implements AutoCloseable {
     private ClassNode node(String name) {
         ClassNode owned = ctx.getClass(name);
         if (owned != null) return owned;
-        if (dependencies.containsKey(name)) return dependencies.get(name);
-        ClassNode result = null;
-        try (InputStream in = loader.getResourceAsStream(name + ".class")) {
-            if (in != null) {
-                result = new ClassNode();
-                new ClassReader(in).accept(result,
-                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-            }
-        } catch (IOException | RuntimeException e) {
-            result = null;
-        }
-        dependencies.put(name, result);
-        return result;
-    }
-
-    @Override
-    public void close() throws IOException {
-        loader.close();
+        return ctx.classPath().header(name);
     }
 }

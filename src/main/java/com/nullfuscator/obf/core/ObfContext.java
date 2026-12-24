@@ -5,6 +5,7 @@ import com.nullfuscator.obf.util.NameGenerator;
 import com.nullfuscator.obf.util.ObfLog;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.Opcodes;
@@ -19,7 +20,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
-public final class ObfContext {
+public final class ObfContext implements AutoCloseable {
 
     private final Map<String, ClassNode> classes = new LinkedHashMap<>();
     private final Map<String, byte[]> resources = new LinkedHashMap<>();
@@ -42,7 +43,12 @@ public final class ObfContext {
     private final Set<MethodNode> semanticCoreMethods =
             java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
+    private final Set<String> storedResources = new HashSet<>();
+
     private ExemptMatcher hotPaths;
+    private KeepPolicy keep;
+    private ClassPathIndex classPath;
+    private String entryPrefix = "";
     private IntegrityPlan integrityPlan;
     private RunReport report;
     private long inputJarBytes;
@@ -96,7 +102,7 @@ public final class ObfContext {
     }
 
     private static final Set<String> DANGEROUS_FOR_MIXINS = Set.of(
-            "fileCrasher", "antiDecompiler", "bogusJump", "fieldPacking",
+            "fileCrasher", "antiDecompiler", "mangledJump", "fieldPacking",
             "fieldIndirection", "referenceHiding", "crossClassDispersion",
             "methodExtraction", "methodRelocation", "semanticCore",
             "semanticFabric", "releaseHardening", "runtimeIntegrity"
@@ -108,6 +114,11 @@ public final class ObfContext {
 
     private Set<String> mixinPackagesCache;
 
+    // Passes that make a class depend on generated carriers, sinks or guards.
+    private static final Set<String> LINKS_CLASSES = Set.of("antiDebug", "crossClassDispersion",
+            "exceptionReturn", "methodExtraction", "methodRelocation", "referenceHiding",
+            "runtimeIntegrity", "semanticFabric");
+
     public boolean isExempt(String sectionId, ClassNode cn) {
         if (cn == null) {
             return true;
@@ -117,8 +128,12 @@ public final class ObfContext {
                 return true;
             }
         }
-        return config.section(sectionId).isExempt(cn.name)
-                || config.section(sectionId).isExempt(originalName(cn.name));
+        if (LINKS_CLASSES.contains(sectionId) && keep().isIsolated(originalName(cn.name))) {
+            return true;
+        }
+        ExemptMatcher exempt = config.section(sectionId).exempt();
+        return exempt.matches(cn.name) || exempt.matches(originalName(cn.name))
+                || exempt.matchesAnnotations(cn, (MethodNode) null);
     }
 
     public Set<String> mixinPackages() {
@@ -322,6 +337,7 @@ public final class ObfContext {
                 inputMethods.add(mn);
             }
         }
+        keep = KeepPolicy.analyze(this);
     }
 
     /** Hot paths use original class/method identities and survive class remapping. */
@@ -330,13 +346,91 @@ public final class ObfContext {
             initializePolicies();
         }
         String owner = originalName(cn.name);
+        String[] origin = methodIdentity(mn);
+        return hotPaths.matches(owner)
+                || hotPaths.matchesMethod(owner, origin[0], origin[1])
+                || hotPaths.matchesAnnotations(cn, mn);
+    }
+
+    /** True when a hot path or this section's own method/annotation exemptions cover the method. */
+    public boolean isExcluded(String sectionId, ClassNode cn, MethodNode mn) {
+        if (isHotPath(cn, mn)) {
+            return true;
+        }
+        ExemptMatcher exempt = config.section(sectionId).exempt();
+        String[] origin = methodIdentity(mn);
+        return exempt.matchesMethod(originalName(cn.name), origin[0], origin[1])
+                || exempt.matchesAnnotations(cn, mn);
+    }
+
+    private String[] methodIdentity(MethodNode mn) {
         String method = originalMethods.getOrDefault(mn, mn.name + mn.desc);
         int descriptor = method.indexOf('(');
-        String name = descriptor < 0 ? mn.name : method.substring(0, descriptor);
-        String desc = descriptor < 0 ? mn.desc : method.substring(descriptor);
-        return hotPaths.matches(owner)
-                || hotPaths.matchesMethod(owner, name, desc)
-                || hotPaths.matchesAnnotations(cn, mn);
+        return new String[] { method.substring(0, descriptor), method.substring(descriptor) };
+    }
+
+    public KeepPolicy keep() {
+        if (keep == null) {
+            initializePolicies();
+        }
+        return keep;
+    }
+
+    public boolean keepsName(ClassNode cn) {
+        return keep().keepsClass(cn, originalName(cn.name));
+    }
+
+    /** Covers {@code keep.names}, reflective lookups and the section's own exemptions. */
+    public boolean keepsName(String sectionId, ClassNode cn, MethodNode mn) {
+        String owner = originalName(cn.name);
+        String[] origin = methodIdentity(mn);
+        ExemptMatcher exempt = config.section(sectionId).exempt();
+        return keep().keepsMethod(cn, mn, owner, origin[0], origin[1])
+                || exempt.matchesMethod(owner, origin[0], origin[1])
+                || exempt.matchesAnnotations(cn, mn);
+    }
+
+    public boolean keepsName(String sectionId, ClassNode cn, FieldNode fn) {
+        String owner = originalName(cn.name);
+        ExemptMatcher exempt = config.section(sectionId).exempt();
+        return keep().keepsField(cn, fn, owner)
+                || exempt.matchesField(owner, fn.name, fn.desc)
+                || exempt.matchesAnnotations(cn, fn);
+    }
+
+    /** JDK, configured dependencies and archives nested in the input. */
+    public ClassPathIndex classPath() {
+        if (classPath == null) {
+            List<byte[]> nested = new ArrayList<>();
+            for (Map.Entry<String, byte[]> entry : resources.entrySet()) {
+                if (entry.getKey().endsWith(".jar")) {
+                    nested.add(entry.getValue());
+                }
+            }
+            classPath = new ClassPathIndex(config.libs(), nested);
+        }
+        return classPath;
+    }
+
+    /** Directory that holds application classes: empty for plain JARs, BOOT-INF/classes/ and similar. */
+    public String entryPrefix() {
+        return entryPrefix;
+    }
+
+    void entryPrefix(String value) {
+        entryPrefix = value;
+    }
+
+    Set<String> storedResources() {
+        return storedResources;
+    }
+
+    @Override
+    public void close() throws java.io.IOException {
+        if (classPath != null) {
+            classPath.close();
+            classPath = null;
+        }
     }
 
     public boolean isHotClass(ClassNode cn) {
@@ -344,7 +438,7 @@ public final class ObfContext {
             initializePolicies();
         }
         return hotPaths.matches(originalName(cn.name))
-                || hotPaths.matchesAnnotations(cn, null);
+                || hotPaths.matchesAnnotations(cn, (MethodNode) null);
     }
 
     public void markDispersionCarrier(ClassNode cn) {

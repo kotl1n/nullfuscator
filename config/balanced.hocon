@@ -23,6 +23,8 @@ budgets {
   classGrowthAllowance: 4
   methodGrowthAllowance: 64
   instructionGrowthAllowance: 1024
+  methodGrowthPerClass: 4
+  instructionGrowthPerMethod: 48
   maxJarGrowthPercent: 120
   maxClassGrowthPercent: 10
   maxMethodGrowthPercent: 35

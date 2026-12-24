@@ -13,12 +13,25 @@ framework reflection graphs.
 | Services | `META-INF/services` provider | Descriptor path and provider names remap with classes. |
 | Fabric/Mixin/access widener references | resource contract fixture | Referenced class names remain stable. |
 | Gson signal | annotated DTO fixture | Field renaming emits a preflight report warning. |
+| Reflection by constant name | class, field, method, updater, `VarHandle` and wrapper-method lookups | Works on every preset without rules. |
+| Inherited contracts | library interface satisfied by a method of an application superclass | The inherited method keeps its name. |
+| Super type tokens | `getGenericSuperclass()` on application types | Signatures are kept even with `stripSignatures`. |
+| JNI | class with `native` methods | Class and method names are kept. |
+| Separate class loaders | class requested through `ClassLoader.loadClass` | Gains no references to generated classes. |
+| Spring Boot / WAR | `BOOT-INF/classes`, `WEB-INF/classes` | Only application classes are processed; layout, `Start-Class` and stored nested JARs are preserved. |
 | Missing hierarchy | omitted direct superclass | Preflight fails with the missing type list. |
 
-`scripts/test-growth.py` runs on JDK 17 and JDK 21. The Java 21-only fixture is
+`scripts/test-growth.py` runs on JDK 17, 21 and 25. The Java 21-only fixture is
 skipped on JDK 17; Java 17 artifacts execute on each runner's actual JVM.
-`.github/workflows/ci.yml` runs both versions on Linux, including CLI regressions
+`.github/workflows/ci.yml` runs all three on Linux, including CLI regressions
 and repeat-build comparison. Performance RSS gates require Linux `/proc`.
+
+## Known limits
+
+- `Record.toString()` prints renamed class and component names; enable neither
+  `recordMetadata` nor renaming for records whose text form is parsed.
+- Names computed at run time cannot be followed. Preflight lists them; pin the
+  targets with `keep.names`.
 
 ## Not covered
 

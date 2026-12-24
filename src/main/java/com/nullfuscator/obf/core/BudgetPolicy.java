@@ -23,10 +23,13 @@ public final class BudgetPolicy {
                 budget.getInt("classGrowthAllowance", 0));
         check("method count", before.methods(), after.methods(),
                 budget.getInt("maxMethodGrowthPercent", -1),
-                budget.getInt("methodGrowthAllowance", 0));
+                budget.getInt("methodGrowthAllowance", 0)
+                        + (long) before.classes() * budget.getInt("methodGrowthPerClass", 0));
         check("instruction count", before.instructions(), after.instructions(),
                 budget.getInt("maxInstructionGrowthPercent", -1),
-                budget.getInt("instructionGrowthAllowance", 0));
+                budget.getInt("instructionGrowthAllowance", 0)
+                        + (long) before.classes() * budget.getInt("instructionGrowthPerClass", 0)
+                        + (long) before.methods() * budget.getInt("instructionGrowthPerMethod", 0));
 
         verifyCoverage(ctx, report);
     }

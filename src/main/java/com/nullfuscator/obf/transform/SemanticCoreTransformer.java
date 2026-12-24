@@ -42,7 +42,7 @@ public final class SemanticCoreTransformer implements Transformer, Opcodes {
                 continue;
             }
             for (MethodNode method : owner.methods) {
-                if (ctx.isHotPath(owner, method)) {
+                if (ctx.isExcluded(id(), owner, method)) {
                     continue;
                 }
                 Candidate candidate = candidate(method);

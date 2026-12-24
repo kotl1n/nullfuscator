@@ -9,11 +9,14 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.RecordComponentNode;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class RecordMetadataTransformer implements Transformer {
 
@@ -41,6 +44,7 @@ public final class RecordMetadataTransformer implements Transformer {
                 ? DEFAULT_ALPHABET : chars.toArray(new String[0]));
 
         Map<String, String> componentMap = new LinkedHashMap<>();
+        Set<String> erasable = new HashSet<>();
         int records = 0;
         int components = 0;
 
@@ -48,11 +52,12 @@ public final class RecordMetadataTransformer implements Transformer {
             if (cn.recordComponents == null || cn.recordComponents.isEmpty()) {
                 continue;
             }
-            if (cn.fields.stream().anyMatch(GsonSchemaTransformer::hasName)) {
+            if (!canHide(ctx, cn)) {
                 continue;
             }
 
             records++;
+            erasable.add(cn.name);
             Map<String, String> local = new LinkedHashMap<>();
             for (RecordComponentNode rc : cn.recordComponents) {
                 String next = names.nextRandom(ctx.random(), depth);
@@ -123,7 +128,7 @@ public final class RecordMetadataTransformer implements Transformer {
                 if (cn.recordComponents == null || cn.recordComponents.isEmpty()) {
                     continue;
                 }
-                if (cn.fields.stream().anyMatch(GsonSchemaTransformer::hasName)) {
+                if (!erasable.contains(cn.name)) {
                     continue;
                 }
 
@@ -149,6 +154,18 @@ public final class RecordMetadataTransformer implements Transformer {
 
         ctx.log().debug("recordMetadata: renamed " + components
                 + " components across " + records + " records");
+    }
+
+    private boolean canHide(ObfContext ctx, ClassNode cn) {
+        return cn.fields.stream().noneMatch(field -> GsonSchemaTransformer.hasName(field)
+                        || ctx.keepsName(id(), cn, field))
+                && cn.methods.stream().noneMatch(method -> isAccessor(cn, method)
+                        && ctx.keepsName(id(), cn, method));
+    }
+
+    private static boolean isAccessor(ClassNode cn, MethodNode method) {
+        return cn.recordComponents.stream().anyMatch(component -> component.name.equals(method.name)
+                && method.desc.equals("()" + component.descriptor));
     }
 
     private static String key(String owner, String name, String desc) {

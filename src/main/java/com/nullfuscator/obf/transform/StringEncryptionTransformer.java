@@ -68,7 +68,7 @@ public final class StringEncryptionTransformer implements Transformer {
             List<ConcatHit> concatHits = new ArrayList<>();
 
             for (MethodNode mn : cn.methods) {
-                if (ctx.isHotPath(cn, mn)) {
+                if (ctx.isExcluded(id(), cn, mn)) {
                     continue;
                 }
                 if ((mn.access & (ACC_ABSTRACT | ACC_NATIVE)) != 0) {

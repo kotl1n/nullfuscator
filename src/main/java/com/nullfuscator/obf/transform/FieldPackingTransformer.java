@@ -72,7 +72,8 @@ public final class FieldPackingTransformer implements Transformer {
             List<FieldNode> fields = new ArrayList<>();
             for (FieldNode fn : cn.fields) {
                 if ((fn.access & (Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC)) == 0
-                        && !retained.contains(key(cn.name, fn.name, fn.desc))) {
+                        && !retained.contains(key(cn.name, fn.name, fn.desc))
+                        && !ctx.keepsName(id(), cn, fn)) {
                     fields.add(fn);
                 }
             }
