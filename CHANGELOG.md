@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Kept the names that Spring, JPA, Bean Validation, Jackson and templates derive from classes: entities, bean properties, repository query methods, annotated handlers, parameter names, generic signatures, scanned packages and beans named in templates or SpEL. In 0.3.0 every preset produced a Spring Boot application that did not start. Set `keep.frameworks = false` to turn the rules off.
 - Preserved directory entries of the input archive; class path scanners need them.

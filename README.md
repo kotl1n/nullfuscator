@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kotl1n/nullfuscator"><img src="https://img.shields.io/badge/version-0.3.0-blue.svg" alt="Version"></a>
+  <a href="https://github.com/kotl1n/nullfuscator"><img src="https://img.shields.io/badge/version-0.3.1-blue.svg" alt="Version"></a>
   <a href="https://github.com/kotl1n/nullfuscator"><img src="https://img.shields.io/badge/java-17%2B-orange.svg" alt="Java 17+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
   <a href="https://github.com/kotl1n/nullfuscator"><img src="https://img.shields.io/badge/build-offline%20%2F%20reproducible-brightgreen.svg" alt="Build Status"></a>
@@ -20,6 +20,13 @@
 ## Overview
 
 **NULLFUSCATOR** is a standalone, deterministic Java bytecode obfuscator built on the OW2 ASM engine. Designed for modern JVM workloads (supporting Java 17 through Java 25), NULLFUSCATOR significantly raises the cost of static reverse engineering, automated decompilation, runtime debugging, and code tampering.
+
+### 0.3.1
+
+This release fixes Spring applications and makes protected code faster.
+
+- **Spring Boot**: 0.3.0 produced applications that did not start. Names that Spring, JPA, Jackson and templates derive from classes are now kept automatically. Spring PetClinic returns identical responses to 34 requests on all four profiles.
+- **Speed**: kernel time fell by 51–57% for `strong` and 43–54% for `full` on two fixtures. See [the measurements](docs/PERFORMANCE.md).
 
 ### 0.3.0
 
@@ -291,7 +298,7 @@ nullfuscator <input.jar> [output.jar] [options]
 | `--verbose` | `-v` | — | Enables detailed stderr diagnostics for every transformation pass. |
 | `--quiet` | `-q` | — | Suppresses non-essential informational output. |
 | `--no-color` | — | — | Disables ANSI terminal coloring. |
-| `--version` | `-V` | — | Prints NULLFUSCATOR version (`0.3.0`). |
+| `--version` | `-V` | — | Prints NULLFUSCATOR version (`0.3.1`). |
 | `--help` | `-h` | — | Displays command-line help summary. |
 
 ### Commands
@@ -336,7 +343,7 @@ Integrate NULLFUSCATOR directly into your Gradle build pipeline:
 ```groovy
 task obfuscate(type: JavaExec) {
     dependsOn jar
-    classpath = files('tools/nullfuscator-0.3.0.jar')
+    classpath = files('tools/nullfuscator-0.3.1.jar')
     mainClass = 'com.nullfuscator.obf.core.Main'
 
     args = [

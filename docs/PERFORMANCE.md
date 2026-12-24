@@ -1,6 +1,6 @@
 # Runtime and archive overhead comparison
 
-## Unreleased: cheaper generated code
+## 0.3.1: cheaper generated code
 
 Measured on OpenJDK 21 with `-Xverify:all`, one JVM at a time, against the build immediately before the change. The mixed kernel covers parsing, collections, objects, interface calls, strings and exceptions. Strong is the median over seeds 1, 2, 4, 5 and 6 of a three-run median. Full uses seeds 1, 2 and 4, with three runs per seed before the change and a single run per seed after it.
 
