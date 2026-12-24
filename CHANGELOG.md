@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
+- Rewrote control-flow flattening. It now handles switches, exception handlers, reference locals, reused local slots and values kept on the stack across branches; before, any of these made it skip the method. Coverage at `percent: 100` grew from 118 to 3,519 methods in Guava and from 23 to 1,515 in commons-lang3. State encodings, state updates and dispatcher shapes vary per method, and unused dispatch keys lead to real blocks.
+- Added `flatten.bindStringsPercent` and changed `flatten.allowReferenceLocals` to default to true, which is now safe.
+- Added `numberEncryption.opaquePercent`: encoded constants, opaque branches and integer returns mix in terms over live locals, so constant folding cannot remove them. Enabled at 20 in strong and 40 in full.
+- Guarded methods with exception handlers in `safeControlFlow`, `mangledJump` and `flowSwitch`, which used to skip them.
+- Protected dispatch code lightly, so dispersion and antiAI budgets go to application code instead of multiplying the cost of each branch.
+- Randomized the fixed markers of integrity guards, poison annotations, cached string constants and junk attributes.
+- Reported strings that stay readable in oversized methods.
 - Resolved reflective lookups by constant name automatically, including through helper methods: class literals follow the renamed class, members keep their names. Previously strong and full broke `Class.forName`, `getField`, `getMethod`, field updaters and `Lookup.find*`.
 - Added `keep.names` with class, method, field and annotation selectors, and made method, field and annotation selectors work in every `exempt` list, where they used to be ignored silently.
 - Kept JNI classes, classes named in configuration resources, packages used for relative resources, and generic signatures read by super type tokens.
@@ -9,7 +16,7 @@
 - Supported Spring Boot and WAR layouts, `Start-Class` and stored nested JARs.
 - Analysed dependencies without exposing the obfuscator's bundled ASM and Typesafe Config; `--lib` accepts a directory.
 - Reported unknown configuration sections and options with a suggestion, and corrected the pass names in the README.
-- Scaled the light and balanced growth budgets with input size, so small archives no longer abort.
+- Scaled the light and balanced growth budgets with input size and raised the balanced base allowance, so small archives no longer abort.
 - Accepted archives whose only versioned class is a module descriptor.
 - Kept `mangledJump` away from Mixin classes; the exclusion used a name that matched no pass.
 - Restored the dispersion helper budget, ran every regression in CI and added JDK 25.

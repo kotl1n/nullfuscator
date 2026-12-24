@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kotl1n/nullfuscator"><img src="https://img.shields.io/badge/version-0.2.6-blue.svg" alt="Version"></a>
+  <a href="https://github.com/kotl1n/nullfuscator"><img src="https://img.shields.io/badge/version-0.3.0-blue.svg" alt="Version"></a>
   <a href="https://github.com/kotl1n/nullfuscator"><img src="https://img.shields.io/badge/java-17%2B-orange.svg" alt="Java 17+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
   <a href="https://github.com/kotl1n/nullfuscator"><img src="https://img.shields.io/badge/build-offline%20%2F%20reproducible-brightgreen.svg" alt="Build Status"></a>
@@ -19,7 +19,17 @@
 
 ## Overview
 
-**NULLFUSCATOR** is a standalone, deterministic Java bytecode obfuscator built on the OW2 ASM engine. Designed for modern JVM workloads (supporting Java 17 through Java 21+), NULLFUSCATOR significantly raises the cost of static reverse engineering, automated decompilation, runtime debugging, and code tampering.
+**NULLFUSCATOR** is a standalone, deterministic Java bytecode obfuscator built on the OW2 ASM engine. Designed for modern JVM workloads (supporting Java 17 through Java 25), NULLFUSCATOR significantly raises the cost of static reverse engineering, automated decompilation, runtime debugging, and code tampering.
+
+### 0.3.0
+
+This release makes the high-strength profiles work on real applications and makes their control-flow protection cover real code.
+
+- **Compatibility**: names reached through reflection, JNI, inherited interface contracts, relative resources and configuration files are kept automatically; `keep.names` covers the rest. Spring Boot and WAR archives are supported. Guava and commons-lang3 now produce identical output on all four profiles, and every class loads and initializes under `-Xverify:all`.
+- **Flattening**: methods with switches, exception handlers, reference locals and values on the stack across branches are now supported. At `percent: 100` coverage grew from 118 to 3,519 methods in Guava and from 23 to 1,515 in commons-lang3.
+- **Constants and predicates**: encoded numbers and opaque branches depend on live local values, so constant folding no longer removes them.
+
+The wider coverage costs time on the `strong` profile: about 65% on the measured kernels, and 6–15% on `full`. See [the measurements](docs/PERFORMANCE.md).
 
 ### 0.2.6
 
@@ -93,14 +103,14 @@ NULLFUSCATOR has 31 configurable transformation passes organized into focused de
 | :--- | :--- | :--- |
 | **Stripping** | `sourceStrip` | Removes SourceFile, SourceDebugExtension, LineNumberTable, and LocalVariableTable attributes. |
 | | `recordMetadata` | Erases Java 14+ Record component metadata into plain class structures without breaking access. |
-| **Control Flow** | `flatten` | Flattens basic execution blocks into a unified switch state-machine dispatcher. |
+| **Control Flow** | `flatten` | Flattens methods, including switches and exception handlers, into a state-machine dispatcher. `bindStringsPercent` (default 25) ties that share of string keys to the current state. |
 | | `safeControlFlow` | Adds opaque predicates at statement boundaries without changing the stack shape. |
 | | `mangledJump` | Injects opaque branch predicates whose conditions evaluate identically at runtime. |
 | | `flowSwitch` | Converts linear code paths into mutated lookup/table switch topologies. |
-| | `integerReturn` | Unifies multiple integer returns into synthesized common exits. |
+| | `integerReturn` | Wraps integer and long return values in opaque identities. |
 | | `exceptionReturn` | Replaces standard typed returns with caught control-flow exception dispatch. |
 | **Encryption** | `stringEncryption` | Encrypts string literals using per-site rolling XOR keys with polymorphic runtime decoders. |
-| | `numberEncryption` | Converts numeric constants into dynamic algebraic identities and runtime helpers. |
+| | `numberEncryption` | Converts numeric constants into layered arithmetic. `opaquePercent` mixes a term over a live local into that share of constants, which defeats constant folding. |
 | | `antiAI` *(Experimental)* | Links constants through keyed Feistel networks with per-helper round-function diversity, and wraps a share of sites in opaque-false decoy branches carrying plausibly-wrong values, to raise automated-analysis cost. |
 | **Structural** | `referenceHiding` | Replaces direct `INVOKEVIRTUAL` / `INVOKESTATIC` calls with encrypted `invokedynamic` instructions. |
 | **Semantic** | `semanticCore` *(Experimental)* | Keeps eligible integer methods in a method-specific encoded domain from entry to return. |
@@ -279,7 +289,7 @@ nullfuscator <input.jar> [output.jar] [options]
 | `--verbose` | `-v` | — | Enables detailed stderr diagnostics for every transformation pass. |
 | `--quiet` | `-q` | — | Suppresses non-essential informational output. |
 | `--no-color` | — | — | Disables ANSI terminal coloring. |
-| `--version` | `-V` | — | Prints NULLFUSCATOR version (`0.2.6`). |
+| `--version` | `-V` | — | Prints NULLFUSCATOR version (`0.3.0`). |
 | `--help` | `-h` | — | Displays command-line help summary. |
 
 ### Commands
@@ -324,7 +334,7 @@ Integrate NULLFUSCATOR directly into your Gradle build pipeline:
 ```groovy
 task obfuscate(type: JavaExec) {
     dependsOn jar
-    classpath = files('tools/nullfuscator-0.2.6.jar')
+    classpath = files('tools/nullfuscator-0.3.0.jar')
     mainClass = 'com.nullfuscator.obf.core.Main'
 
     args = [

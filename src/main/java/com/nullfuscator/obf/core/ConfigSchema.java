@@ -17,7 +17,7 @@ public final class ConfigSchema {
     private static final Set<String> SETTINGS = Set.of(
             "defaults", "budgets", "coverage", "hotPaths", "compatibility", "keep");
 
-    // Names used by the documentation before 0.3 that never matched a pass.
+    // Names used by the documentation before 0.3.0 that never matched a pass.
     private static final Map<String, String> RENAMED = Map.of(
             "bogusJump", "mangledJump",
             "switchFlow", "flowSwitch",

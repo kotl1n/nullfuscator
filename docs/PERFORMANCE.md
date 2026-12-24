@@ -1,5 +1,27 @@
 # Runtime and archive overhead comparison
 
+## 0.3.0: wider control-flow coverage
+
+Flattening used to skip almost every method with a switch, a `try` block or a reference local, so its cost rarely showed up. It now covers them, and the profiles pay for that protection. Dispatch code is excluded from dispersion and antiAI and gets two light encoding layers; without that rule the full profile was 4.3 times slower on the branch-heavy kernel with seed 3.
+
+Measured on OpenJDK 21.0.13.1 against the build immediately before the change. The branch-heavy kernel parses strings, switches and scans arrays; each value is the median over seeds 1, 2, 4, 5 and 6 of a three-run median. The arithmetic kernel is `scripts/benchmark.py` with its defaults.
+
+| Profile | Kernel | Before | After | Change |
+| --- | --- | ---: | ---: | ---: |
+| strong | branch-heavy | 136.2 ms | 224.3 ms | +65% |
+| strong | arithmetic | 111.7 ms | 184.5 ms | +65% |
+| full | branch-heavy | 1107.9 ms | 1177.6 ms | +6% |
+| full | arithmetic | 1433.5 ms | 1643.4 ms | +15% |
+
+The unprotected branch-heavy kernel takes 9.6 ms and the arithmetic one 9.3 ms. Results for a single seed vary by up to a factor of two, because the seed decides which methods strong selects. These are desktop measurements on small fixtures, not a prediction for an application. Exclude hot code with `hotPaths.exclude`, or lower `flatten.percent`.
+
+| Archive | Methods flattened before | After |
+| --- | ---: | ---: |
+| Guava, `percent: 100` | 118 | 3,519 |
+| commons-lang3, `percent: 100` | 23 | 1,515 |
+
+The remaining methods are mostly straight-line code. Constructors, methods that lock a monitor and bodies that would exceed 4,000 instructions are left as they are.
+
 ## 2026-10-17: dispersed arithmetic state access
 
 Cross-class dispersion was spending a full volatile-store fence on each protected arithmetic operation. The new default uses opaque VarHandle element access for its private state, with handles resolved once through constant-pool entries. Each helper still samples and updates runtime state, uses the same masks and arithmetic, and keeps the sampled value local to the invocation. Application volatile fields retain their original semantics. No profile percentages, encryption layers, helper counts or operation budgets were reduced.

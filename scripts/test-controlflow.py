@@ -138,6 +138,19 @@ with tempfile.TemporaryDirectory(prefix='nullfuscator-controlflow-') as temp:
     for profile in PROFILES:
         print(f'PASS control flow {profile}: {done.count(profile)} seeds')
 
+    # Presets must stay inside their own budgets on a small archive, not only on large ones.
+    def preset(name):
+        output = work / f'preset-{name}.jar'
+        built = subprocess.run(['java', '-Xmx512m', '-jar', str(JAR), str(inputs['debug']), str(output), '-p', name,
+                                '-s', '11', '-M'], capture_output=True, text=True)
+        assert built.returncode == 0, f'{name}: {built.stderr}'
+        actual = subprocess.run(['java', '-Xverify:all', '-jar', str(output)], capture_output=True, text=True)
+        assert actual.stdout == expected, f'{name}: {actual.stderr[:2000]}'
+        return name
+
+    with ThreadPoolExecutor(4) as pool:
+        print('PASS control flow presets: ' + ', '.join(pool.map(preset, ('light', 'balanced', 'strong', 'full'))))
+
     # Same seed, same bytes: the passes may not depend on identity or iteration order.
     twice = [work / 'again-1.jar', work / 'again-2.jar']
     for output in twice:

@@ -60,7 +60,9 @@ public final class NumberEncryptionTransformer implements Transformer {
                 AbstractInsnNode[] code = mn.instructions.toArray();
                 for (int position = 0; position < code.length; position++) {
                     AbstractInsnNode insn = code[position];
-                    int local = frames != null && insn.getOpcode() >= 0
+                    boolean scaffold = ctx.isScaffold(insn);
+                    int depth = scaffold ? 2 : layers;
+                    int local = frames != null && insn.getOpcode() >= 0 && !scaffold
                             && ctx.random().nextInt(100) < opaquePercent
                             ? OpaqueInts.live(frames[position], ctx.random()) : -1;
                     InsnList repl = null;
@@ -68,31 +70,31 @@ public final class NumberEncryptionTransformer implements Transformer {
                     if (insn instanceof IntInsnNode ii) {
                         int op = ii.getOpcode();
                         if (op == BIPUSH || op == SIPUSH) {
-                            repl = encodeInt(ctx, ii.operand, layers, local);
+                            repl = encodeInt(ctx, ii.operand, depth, local);
                         }
                     } else if (insn instanceof LdcInsnNode ldc) {
                         Object cst = ldc.cst;
                         if (cst instanceof Integer i) {
-                            repl = encodeInt(ctx, i, layers, local);
+                            repl = encodeInt(ctx, i, depth, local);
                         } else if (cst instanceof Long l) {
-                            repl = encodeLong(ctx, l, layers, local);
+                            repl = encodeLong(ctx, l, depth, local);
                         } else if (cst instanceof Float f) {
-                            repl = encodeFloat(ctx, f, layers, local);
+                            repl = encodeFloat(ctx, f, depth, local);
                         } else if (cst instanceof Double d) {
-                            repl = encodeDouble(ctx, d, layers, local);
+                            repl = encodeDouble(ctx, d, depth, local);
                         }
                     } else {
                         int op = insn.getOpcode();
                         if (op >= ICONST_M1 && op <= ICONST_5) {
-                            repl = encodeInt(ctx, op - ICONST_0, layers, local);
+                            repl = encodeInt(ctx, op - ICONST_0, depth, local);
                         } else if (op == LCONST_0) {
-                            repl = encodeLong(ctx, 0L, layers, local);
+                            repl = encodeLong(ctx, 0L, depth, local);
                         } else if (op == LCONST_1) {
-                            repl = encodeLong(ctx, 1L, layers, local);
+                            repl = encodeLong(ctx, 1L, depth, local);
                         } else if (op >= FCONST_0 && op <= FCONST_2) {
-                            repl = encodeFloat(ctx, op - FCONST_0, layers, local);
+                            repl = encodeFloat(ctx, op - FCONST_0, depth, local);
                         } else if (op >= DCONST_0 && op <= DCONST_1) {
-                            repl = encodeDouble(ctx, op - DCONST_0, layers, local);
+                            repl = encodeDouble(ctx, op - DCONST_0, depth, local);
                         }
                     }
 
@@ -115,6 +117,9 @@ public final class NumberEncryptionTransformer implements Transformer {
                             }
                         }
 
+                        if (scaffold) {
+                            ctx.markScaffold(repl);
+                        }
                         mn.instructions.insertBefore(insn, repl);
                         mn.instructions.remove(insn);
                         rewritten++;
@@ -153,6 +158,13 @@ public final class NumberEncryptionTransformer implements Transformer {
         return il;
     }
 
+    private static void addZero(ObfContext ctx, InsnList out, int local) {
+        InsnList zero = new InsnList();
+        OpaqueInts.zero(zero, local, ctx.random());
+        ctx.markScaffold(zero);
+        out.add(zero);
+    }
+
     private static InsnList encodeInt(ObfContext ctx, int v, int layers, int local) {
         int[] op = new int[layers];
         int[] key = new int[layers];
@@ -173,7 +185,7 @@ public final class NumberEncryptionTransformer implements Transformer {
         il.add(pushInt(encoded));
         if (local >= 0) {
             // Zero for every value of the local, but not a constant to a folding tool.
-            OpaqueInts.zero(il, local, ctx.random());
+            addZero(ctx, il, local);
             il.add(new InsnNode(ctx.random().nextBoolean() ? IXOR : IADD));
         }
         for (int i = layers - 1; i >= 0; i--) {
@@ -215,7 +227,7 @@ public final class NumberEncryptionTransformer implements Transformer {
         InsnList il = new InsnList();
         il.add(pushLong(encoded));
         if (local >= 0) {
-            OpaqueInts.zero(il, local, ctx.random());
+            addZero(ctx, il, local);
             il.add(new InsnNode(I2L));
             il.add(new InsnNode(ctx.random().nextBoolean() ? LXOR : LADD));
         }

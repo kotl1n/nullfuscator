@@ -41,6 +41,7 @@ public final class ControlFlowTransformer implements Transformer {
                     GuardPoints.alwaysJump(guard, point, next, level >= 2, rnd);
                     GuardPoints.deadEnd(guard, rnd);
                     guard.add(next);
+                    ctx.markScaffold(guard);
                     mn.instructions.insertBefore(point.insn(), guard);
                 }
                 inserted += points.size();

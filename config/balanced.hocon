@@ -22,7 +22,7 @@ budgets {
   jarGrowthAllowanceBytes: 65536
   classGrowthAllowance: 4
   methodGrowthAllowance: 64
-  instructionGrowthAllowance: 1024
+  instructionGrowthAllowance: 3072
   methodGrowthPerClass: 4
   instructionGrowthPerMethod: 48
   maxJarGrowthPercent: 120

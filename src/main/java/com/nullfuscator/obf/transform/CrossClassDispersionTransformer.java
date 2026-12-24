@@ -114,7 +114,7 @@ public final class CrossClassDispersionTransformer implements Transformer {
                     if (classReplaced >= maxPerClass) {
                         break classLoop;
                     }
-                    if (insn.getType() != AbstractInsnNode.INSN) {
+                    if (insn.getType() != AbstractInsnNode.INSN || ctx.isScaffold(insn)) {
                         continue;
                     }
 

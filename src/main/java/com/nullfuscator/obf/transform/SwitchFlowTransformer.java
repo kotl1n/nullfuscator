@@ -42,7 +42,9 @@ public final class SwitchFlowTransformer implements Transformer {
                 }
                 List<GuardPoints.Point> points = GuardPoints.pick(cn, mn, SITES_PER_METHOD, rnd);
                 for (GuardPoints.Point point : points) {
-                    mn.instructions.insertBefore(point.insn(), wrapper(point, rnd));
+                    InsnList wrapper = wrapper(point, rnd);
+                    ctx.markScaffold(wrapper);
+                    mn.instructions.insertBefore(point.insn(), wrapper);
                 }
                 switches += points.size();
                 methods += points.isEmpty() ? 0 : 1;

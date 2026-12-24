@@ -51,6 +51,7 @@ public final class BogusJumpTransformer implements Transformer {
                     GuardPoints.alwaysJump(jump, point, next, true, rnd);
                     jump.add(new JumpInsnNode(Opcodes.GOTO, island));
                     jump.add(next);
+                    ctx.markScaffold(jump);
                     mn.instructions.insertBefore(point.insn(), jump);
                 }
                 islands += points.size();

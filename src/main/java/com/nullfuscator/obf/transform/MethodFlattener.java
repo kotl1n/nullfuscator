@@ -127,6 +127,7 @@ final class MethodFlattener {
     private final Map<AbstractInsnNode, InsnList> replacements = new IdentityHashMap<>();
     private final InsnList initializers = new InsnList();
     private final Map<LdcInsnNode, Integer> boundStrings = new LinkedHashMap<>();
+    private final List<AbstractInsnNode> scaffold = new ArrayList<>();
     private int stateLocal;
 
     MethodFlattener(ObfContext ctx, ClassNode cn, MethodNode mn, Random rnd,
@@ -177,6 +178,7 @@ final class MethodFlattener {
         mn.localVariables = null;
         mn.visibleLocalVariableAnnotations = null;
         mn.invisibleLocalVariableAnnotations = null;
+        ctx.markScaffold(scaffold);
         boundStrings.forEach((site, state) -> ctx.bindStringState(site, stateLocal, state));
         return true;
     }
@@ -462,11 +464,15 @@ final class MethodFlattener {
         }
 
         LabelNode dispatch = new LabelNode();
+        initializers.forEach(scaffold::add);
         out.add(initializers);
-        out.add(OpaqueInts.push(blocks.get(0).state));
-        out.add(new VarInsnNode(Opcodes.ISTORE, stateLocal));
-        out.add(dispatch);
-        encoding.decode(out, stateLocal);
+        InsnList head = new InsnList();
+        head.add(OpaqueInts.push(blocks.get(0).state));
+        head.add(new VarInsnNode(Opcodes.ISTORE, stateLocal));
+        head.add(dispatch);
+        encoding.decode(head, stateLocal);
+        head.forEach(scaffold::add);
+        out.add(head);
         LabelNode fallback = pick(dispatched).enter;
         LabelNode[] targets = cases.values().toArray(LabelNode[]::new);
         if (dense) {
@@ -572,17 +578,20 @@ final class MethodFlattener {
             out.add(new JumpInsnNode(Opcodes.GOTO, target.enter));
             return;
         }
+        InsnList update = new InsnList();
         // Only a dispatched block knows which state it was entered with.
         int form = from.dispatched ? rnd.nextInt(3) : 2;
         if (form < 2) {
-            out.add(new VarInsnNode(Opcodes.ILOAD, stateLocal));
-            out.add(OpaqueInts.push(form == 0 ? from.state ^ target.state : target.state - from.state));
-            out.add(new InsnNode(form == 0 ? Opcodes.IXOR : Opcodes.IADD));
+            update.add(new VarInsnNode(Opcodes.ILOAD, stateLocal));
+            update.add(OpaqueInts.push(form == 0 ? from.state ^ target.state : target.state - from.state));
+            update.add(new InsnNode(form == 0 ? Opcodes.IXOR : Opcodes.IADD));
         } else {
-            out.add(OpaqueInts.push(target.state));
+            update.add(OpaqueInts.push(target.state));
         }
-        out.add(new VarInsnNode(Opcodes.ISTORE, stateLocal));
-        out.add(new JumpInsnNode(Opcodes.GOTO, dispatch));
+        update.add(new VarInsnNode(Opcodes.ISTORE, stateLocal));
+        update.add(new JumpInsnNode(Opcodes.GOTO, dispatch));
+        update.forEach(scaffold::add);
+        out.add(update);
     }
 
     /** Repeats each handler for the blocks it covered; the original order decides precedence. */

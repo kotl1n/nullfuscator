@@ -12,6 +12,7 @@ import org.objectweb.asm.Opcodes;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.IdentityHashMap;
@@ -30,6 +31,7 @@ public final class ObfContext implements AutoCloseable {
     private final ObfLog log;
     private final NameGenerator names;
     private final ObfMapping mapping = new ObfMapping();
+    private final Set<AbstractInsnNode> scaffold = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<LdcInsnNode, StringStateBinding> stringStates = new IdentityHashMap<>();
     private final Set<String> dispersionCarriers = new HashSet<>();
     private final Map<String, String> originalNames = new LinkedHashMap<>();
@@ -284,6 +286,18 @@ public final class ObfContext implements AutoCloseable {
     }
 
     /** Numeric encoding is consumed by antiAI before the first remapping pass. */
+    /**
+     * Marks dispatch and guard code. It runs on every branch, so later passes protect it lightly
+     * and spend their operation budgets on application code instead.
+     */
+    public void markScaffold(Iterable<AbstractInsnNode> instructions) {
+        instructions.forEach(scaffold::add);
+    }
+
+    public boolean isScaffold(AbstractInsnNode instruction) {
+        return scaffold.contains(instruction);
+    }
+
     public void markEncodedNumber(AbstractInsnNode instruction) {
         encodedNumbers.add(instruction);
     }

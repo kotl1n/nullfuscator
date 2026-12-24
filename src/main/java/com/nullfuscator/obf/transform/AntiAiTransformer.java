@@ -75,7 +75,7 @@ public final class AntiAiTransformer implements Transformer {
                     if (com.nullfuscator.obf.core.Limits.oversizeMethod(mn)) {
                         break;
                     }
-                    if (ctx.isEncodedNumber(insn)) {
+                    if (ctx.isEncodedNumber(insn) || ctx.isScaffold(insn)) {
                         continue;
                     }
 
