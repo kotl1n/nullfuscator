@@ -10,9 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Sealed only after frame computation and every bytecode pass have completed. */
-public record IntegrityPlan(String resource, Set<String> classes, Set<String> guards) {
-
-    private static final String PREFIX = "nullfuscator-integrity-root:";
+public record IntegrityPlan(String resource, Set<String> classes, Set<String> guards, String prefix) {
 
     public byte[] seal(Map<String, byte[]> bytecode) {
         StringBuilder index = new StringBuilder();
@@ -24,15 +22,15 @@ public record IntegrityPlan(String resource, Set<String> classes, Set<String> gu
 
             byte[] canonical = bytes.clone();
             if (guards.contains(name)) {
-                IntegrityGuard.normalize(canonical);
+                IntegrityGuard.normalize(canonical, prefix);
             }
             index.append(hash(canonical)).append(' ').append(name).append(".class\n");
         });
 
         byte[] manifest = index.toString().getBytes(StandardCharsets.UTF_8);
         byte[] root = hash(manifest).getBytes(StandardCharsets.US_ASCII);
-        byte[] prefixBytes = PREFIX.getBytes(StandardCharsets.US_ASCII);
-        byte[] marker = (PREFIX + "0".repeat(64))
+        byte[] prefixBytes = prefix.getBytes(StandardCharsets.US_ASCII);
+        byte[] marker = (prefix + "0".repeat(64))
                 .getBytes(StandardCharsets.US_ASCII);
 
         for (String name : guards) {

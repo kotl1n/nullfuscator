@@ -12,8 +12,6 @@ import java.util.Random;
 
 public final class FileCrasherTransformer implements Transformer {
 
-    private static final String ATTR_NAME = "Ez$Junk";
-
     private static final int MIN_LEN = 48;
     private static final int MAX_LEN = 256;
 
@@ -30,6 +28,7 @@ public final class FileCrasherTransformer implements Transformer {
     @Override
     public void transform(ObfContext ctx) {
         Random rnd = ctx.random();
+        String attribute = ctx.names().next();
         int count = 0;
 
         for (ClassNode cn : ctx.targets(id())) {
@@ -40,7 +39,7 @@ public final class FileCrasherTransformer implements Transformer {
             if (cn.attrs == null) {
                 cn.attrs = new ArrayList<>();
             }
-            cn.attrs.add(new JunkAttribute(junk));
+            cn.attrs.add(new JunkAttribute(attribute, junk));
             count++;
         }
 
@@ -51,8 +50,8 @@ public final class FileCrasherTransformer implements Transformer {
 
         private final byte[] data;
 
-        JunkAttribute(byte[] data) {
-            super(ATTR_NAME);
+        JunkAttribute(String name, byte[] data) {
+            super(name);
             this.data = data;
         }
 

@@ -16,7 +16,7 @@ semanticCore { enabled: true, percent: 45, minOperations: 3, maxMethods: 64 }
 semanticFabric { enabled: true, percent: 100, minArithmeticOps: 3, maxMethods: 96, carriers: 12 }
 
 stringEncryption { enabled: true, type: POLYMORPHIC }
-numberEncryption { enabled: true, layers: 5 }
+numberEncryption { enabled: true, layers: 5, opaquePercent: 40 }
 
 safeControlFlow { enabled: false, level: 3 }
 mangledJump { enabled: false }
@@ -43,6 +43,6 @@ referenceHiding { enabled: true, hidePercent: 100 }
 
 antiDebug { enabled: true, checkPercent: 50, detectors: 6 }
 
-flatten { enabled: true, percent: 100, allowReferenceLocals: false }
+flatten { enabled: true, percent: 100 }
 
 fieldIndirection { enabled: true, percent: 100 }

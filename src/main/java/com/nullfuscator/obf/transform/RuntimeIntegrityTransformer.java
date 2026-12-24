@@ -1,6 +1,8 @@
 package com.nullfuscator.obf.transform;
 
 import com.nullfuscator.obf.core.*;
+import com.nullfuscator.obf.runtime.IntegrityGuard;
+import com.nullfuscator.obf.util.NameGenerator;
 import org.objectweb.asm.*;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.SimpleRemapper;
@@ -76,6 +78,12 @@ public final class RuntimeIntegrityTransformer implements Transformer, Opcodes {
             throw new IllegalStateException("Integrity resource collision");
         }
 
+        // Fixed markers would let one search find every guard of every build.
+        String prefix = randomText(ctx.random(), IntegrityGuard.PREFIX.length());
+        String home = "a/" + ctx.names().next() + "/";
+        while (hasPackage(ctx, home)) {
+            home = "a/" + ctx.names().next() + "/";
+        }
         List<String> guards = new ArrayList<>();
         try (InputStream in = getClass().getResourceAsStream("/" + TEMPLATE + ".class")) {
             if (in == null) {
@@ -85,17 +93,22 @@ public final class RuntimeIntegrityTransformer implements Transformer, Opcodes {
             for (int i = 0; i < count; i++) {
                 String name;
                 do {
-                    name = "a/integrity/" + ctx.names().next();
+                    name = home + ctx.names().next();
                 } while (ctx.getClass(name) != null);
 
                 ClassNode copy = new ClassNode();
-                new ClassReader(template).accept(new ClassRemapper(copy, new SimpleRemapper(TEMPLATE, name)), 0);
+                new ClassReader(template).accept(new ClassRemapper(copy, new GuardNames(ctx, name)), 0);
                 copy.version = V1_8;
                 copy.sourceFile = null;
+                for (var field : copy.fields) {
+                    field.value = null;
+                }
                 for (var method : copy.methods) {
                     for (var insn : method.instructions) {
-                        if (insn instanceof LdcInsnNode ldc && "@NULLFUSCATOR_INDEX@".equals(ldc.cst)) {
-                            ldc.cst = resource;
+                        if (insn instanceof LdcInsnNode ldc && ldc.cst instanceof String text) {
+                            ldc.cst = text.replace("@NULLFUSCATOR_INDEX@", resource)
+                                    .replace(IntegrityGuard.PREFIX, prefix)
+                                    .replace(IntegrityGuard.PACKAGE, home);
                         }
                     }
                 }
@@ -149,8 +162,43 @@ public final class RuntimeIntegrityTransformer implements Transformer, Opcodes {
             }
         }
 
-        ctx.integrityPlan(new IntegrityPlan(resource, Set.copyOf(monitored), Set.copyOf(guards)));
+        ctx.integrityPlan(new IntegrityPlan(resource, Set.copyOf(monitored), Set.copyOf(guards), prefix));
         ctx.log().info("runtimeIntegrity: " + monitored.size() + " classes, "
                 + sites + " sites, " + count + " guards");
+    }
+
+    private static boolean hasPackage(ObfContext ctx, String prefix) {
+        return ctx.classes().stream().anyMatch(cn -> cn.name.startsWith(prefix));
+    }
+
+    private static String randomText(Random rnd, int length) {
+        StringBuilder text = new StringBuilder(length);
+        for (int i = 0; i < length; i++) {
+            text.append((char) ('a' + rnd.nextInt(26)));
+        }
+        return text.toString();
+    }
+
+    /** Renames the template and everything in it except the entry point. */
+    private static final class GuardNames extends SimpleRemapper {
+
+        private final NameGenerator names;
+        private final Map<String, String> members = new HashMap<>();
+
+        GuardNames(ObfContext ctx, String name) {
+            super(ASM9, TEMPLATE, name);
+            this.names = ctx.names();
+        }
+
+        @Override
+        public String mapMethodName(String owner, String name, String descriptor) {
+            return !owner.equals(TEMPLATE) || name.startsWith("<") || name.equals("check") ? name
+                    : members.computeIfAbsent(name + descriptor, key -> names.next());
+        }
+
+        @Override
+        public String mapFieldName(String owner, String name, String descriptor) {
+            return !owner.equals(TEMPLATE) ? name : members.computeIfAbsent(name, key -> names.next());
+        }
     }
 }

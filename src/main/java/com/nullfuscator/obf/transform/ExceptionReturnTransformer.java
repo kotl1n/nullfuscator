@@ -38,7 +38,7 @@ public final class ExceptionReturnTransformer implements Transformer {
         }
 
         Random rnd = ctx.random();
-        String tokenName = "ez/rt/" + ctx.names().nextRandomClass("", rnd, 10);
+        String tokenName = ctx.names().next() + "/" + ctx.names().nextRandomClass("", rnd, 10);
         ClassNode token = buildToken(tokenName, version);
 
         int methods = 0;

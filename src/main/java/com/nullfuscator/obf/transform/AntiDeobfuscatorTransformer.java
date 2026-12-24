@@ -56,12 +56,12 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
     };
 
     private static final String[] GHOST_ANNOTATIONS = {
-            "Lez/poison/$Ghost;",
             "Ljava/lang/$NoSuchAnno;",
             "Lsun/misc/$Removed;",
-            "Lez/poison/Ǝ;",
             "Ljava/lang/annotation/$Invalid;",
     };
+
+    private String ghostAnnotation;
 
     private static final String[] STEMS = {
             "compute", "resolve", "handle", "state", "ctx", "cache",
@@ -77,6 +77,7 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
     public void transform(ObfContext ctx) {
         ctx.initializePolicies();
         int level = clamp(ctx.config().section(id()).getInt("level", 2), 1, MAX_LEVEL);
+        ghostAnnotation = "L" + ctx.names().next() + "/" + ctx.names().next() + ";";
         boolean poisonSignatures = ctx.config().section(id()).getBoolean("badSignatures", true);
 
         boolean poisonRealClassSignatures = ctx.config().section(id())
@@ -403,7 +404,8 @@ public final class AntiDeobfuscatorTransformer implements Transformer {
     }
 
     private AnnotationNode ghostAnnotation(Random rnd, int level) {
-        AnnotationNode a = new AnnotationNode(Opcodes.ASM9, pick(GHOST_ANNOTATIONS, rnd));
+        AnnotationNode a = new AnnotationNode(Opcodes.ASM9, rnd.nextBoolean()
+                ? pick(GHOST_ANNOTATIONS, rnd) : ghostAnnotation);
         a.values = new ArrayList<>();
         a.values.add("value");
         a.values.add(nestedArray(1 + level));

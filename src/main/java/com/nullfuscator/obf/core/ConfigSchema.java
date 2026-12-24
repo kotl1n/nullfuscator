@@ -44,14 +44,14 @@ public final class ConfigSchema {
         section("semanticCore", "percent", "minOperations", "maxMethods");
         section("semanticFabric", "percent", "minArithmeticOps", "maxMethods", "carriers");
         section("antiDebug", "checkPercent", "detectors", "rejectAgents");
-        section("flatten", "percent", "allowReferenceLocals");
+        section("flatten", "percent", "allowReferenceLocals", "bindStringsPercent");
         section("safeControlFlow", "level");
         section("mangledJump");
         section("flowSwitch");
         section("integerReturn");
         section("exceptionReturn", "percent");
         section("antiAI", "level", "decoyMethods", "constantEncodingPercent", "decoyBranchPercent");
-        section("numberEncryption", "layers");
+        section("numberEncryption", "layers", "opaquePercent");
         section("stringEncryption", "type");
         section("crossClassDispersion", "dispersalPercent", "sinks", "maxPerClass", "variantsPerOpcode",
                 "maxHelpers", "maxOperations", "opaqueState");

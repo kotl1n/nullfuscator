@@ -8,7 +8,9 @@ import java.security.MessageDigest;
 /** Template copied per build. Checks archive resources, not the JVM's live class definitions. */
 public final class IntegrityGuard {
 
-    private static final String PREFIX = "nullfuscator-integrity-root:";
+    /** Placeholders; the transformer replaces both with random text of the same length. */
+    public static final String PREFIX = "nullfuscator-integrity-root:";
+    public static final String PACKAGE = "a/integrity/";
     private static volatile boolean initialized;
     private static volatile boolean failed;
     private static volatile long deadline;
@@ -73,8 +75,8 @@ public final class IntegrityGuard {
         String path = entry.substring(65);
         byte[] bytes = read(path, 32 * 1024 * 1024);
         // Only verifier entries are canonicalized; application constants are all hashed.
-        if (path.startsWith("a/integrity/")) {
-            normalize(bytes);
+        if (path.startsWith(PACKAGE)) {
+            normalize(bytes, PREFIX);
         }
         if (!hex(digest(bytes)).equals(entry.substring(0, 64))) {
             throw new SecurityException("Protected class changed");
@@ -99,8 +101,8 @@ public final class IntegrityGuard {
         }
     }
 
-    public static void normalize(byte[] bytes) {
-        byte[] prefix = PREFIX.getBytes(StandardCharsets.US_ASCII);
+    public static void normalize(byte[] bytes, String marker) {
+        byte[] prefix = marker.getBytes(StandardCharsets.US_ASCII);
         int markerLen = prefix.length + 64;
         for (int i = 0; i <= bytes.length - markerLen; i++) {
             boolean match = true;

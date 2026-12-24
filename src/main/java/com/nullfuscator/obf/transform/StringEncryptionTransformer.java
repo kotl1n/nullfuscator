@@ -9,7 +9,9 @@ import org.objectweb.asm.tree.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
 
 import static org.objectweb.asm.Opcodes.*;
 
@@ -47,6 +49,7 @@ public final class StringEncryptionTransformer implements Transformer {
         int constValues = 0;
         int stateBound = 0;
         int cachedConstants = 0;
+        Map<String, Integer> oversized = new TreeMap<>();
 
         for (ClassNode cn : ctx.targets(id())) {
             if (ctx.isHotClass(cn)) {
@@ -61,6 +64,7 @@ public final class StringEncryptionTransformer implements Transformer {
 
             boolean cacheConstants = majorVersion >= V11;
             if (com.nullfuscator.obf.core.Limits.hugeClass(cn)) {
+                cn.methods.forEach(mn -> countLiterals(cn, mn, oversized));
                 continue;
             }
 
@@ -78,6 +82,7 @@ public final class StringEncryptionTransformer implements Transformer {
                     continue;
                 }
                 if (com.nullfuscator.obf.core.Limits.oversizeMethod(mn)) {
+                    countLiterals(cn, mn, oversized);
                     continue;
                 }
                 if ((ObfContext.isMixin(cn) || ctx.isMixinPackage(cn.name)) && (mn.name.equals("<init>") || mn.name.equals("<clinit>"))) {
@@ -234,6 +239,19 @@ public final class StringEncryptionTransformer implements Transformer {
                 + touchedClasses + " classes, " + stateBound + " state-bound ("
                 + cachedConstants + " constant-pool cached, "
                 + (polymorphic ? "polymorphic" : "standard") + ")");
+        if (!oversized.isEmpty()) {
+            ctx.log().warn("stringEncryption left " + oversized.values().stream().mapToInt(i -> i).sum()
+                    + " strings readable in " + oversized.size() + " oversized method(s), for example "
+                    + oversized.keySet().iterator().next() + "; split them to protect their strings");
+        }
+    }
+
+    private static void countLiterals(ClassNode cn, MethodNode mn, Map<String, Integer> result) {
+        for (AbstractInsnNode insn : mn.instructions) {
+            if (insn instanceof LdcInsnNode ldc && ldc.cst instanceof String text && !text.isEmpty()) {
+                result.merge(cn.name + "#" + mn.name, 1, Integer::sum);
+            }
+        }
     }
 
     private static MethodNode findOrCreateClinit(ClassNode cn) {
@@ -480,7 +498,7 @@ public final class StringEncryptionTransformer implements Transformer {
 
     private static LdcInsnNode cachedStringConstant(String owner, String bootstrapName,
                                                      String cipher, int key, Random rnd,
-                                                     boolean itf, int ordinal) {
+                                                     boolean itf) {
         int mask = rnd.nextInt();
         Handle bootstrap = new Handle(H_INVOKESTATIC, owner, bootstrapName,
                 CONDY_BSM_DESC, itf);
@@ -493,9 +511,14 @@ public final class StringEncryptionTransformer implements Transformer {
             arguments[i + 2] = chunks.get(i);
         }
 
-        ConstantDynamic constant = new ConstantDynamic("s$" + ordinal,
+        ConstantDynamic constant = new ConstantDynamic(constantName(rnd),
                 "Ljava/lang/String;", bootstrap, arguments);
         return new LdcInsnNode(constant);
+    }
+
+    // The JVM ignores this name, so it must not follow a pattern that identifies the constants.
+    private static String constantName(Random rnd) {
+        return (char) ('a' + rnd.nextInt(26)) + Integer.toString(rnd.nextInt(1 << 20), 36);
     }
 
     private static List<String> cipherChunks(String cipher) {
@@ -531,7 +554,8 @@ public final class StringEncryptionTransformer implements Transformer {
     private static void pushEncrypted(InsnList il, String owner, String decoder, String bootstrap,
                                       String cipher, int key, Random rnd, boolean itf, int[] ordinal) {
         if (bootstrap != null) {
-            il.add(cachedStringConstant(owner, bootstrap, cipher, key, rnd, itf, ordinal[0]++));
+            il.add(cachedStringConstant(owner, bootstrap, cipher, key, rnd, itf));
+            ordinal[0]++;
         } else {
             pushCipher(il, cipher);
             pushSplitKey(il, key, rnd);

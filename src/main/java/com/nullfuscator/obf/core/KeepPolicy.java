@@ -1,12 +1,12 @@
 package com.nullfuscator.obf.core;
 
+import com.nullfuscator.obf.util.OriginInterpreter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.*;
 import org.objectweb.asm.tree.analysis.Analyzer;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.objectweb.asm.tree.analysis.Frame;
-import org.objectweb.asm.tree.analysis.SourceInterpreter;
 import org.objectweb.asm.tree.analysis.SourceValue;
 
 import java.nio.charset.StandardCharsets;
@@ -541,7 +541,7 @@ public final class KeepPolicy {
             for (AbstractInsnNode insn : method.instructions) {
                 index.put(insn, position++);
             }
-            frames = new Analyzer<>(new ParameterInterpreter()).analyzeAndComputeMaxs(owner.name, method);
+            frames = new Analyzer<>(new OriginInterpreter()).analyzeAndComputeMaxs(owner.name, method);
         }
 
         boolean reachable(AbstractInsnNode insn) {
@@ -559,37 +559,22 @@ public final class KeepPolicy {
 
         /** Argument index of the parameter a source stands for, RECEIVER for this, or UNKNOWN. */
         static int parameter(MethodNode mn, AbstractInsnNode source) {
-            if (!(source instanceof VarInsnNode marker) || marker.getOpcode() != Opcodes.NOP) {
+            int slot = OriginInterpreter.parameterSlot(source);
+            if (slot < 0) {
                 return UNKNOWN;
             }
             int local = (mn.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
-            if (marker.var < local) {
+            if (slot < local) {
                 return RECEIVER;
             }
             Type[] arguments = Type.getArgumentTypes(mn.desc);
             for (int i = 0; i < arguments.length; i++) {
-                if (local == marker.var) {
+                if (local == slot) {
                     return i;
                 }
                 local += arguments[i].getSize();
             }
             return UNKNOWN;
-        }
-
-        // ASM leaves parameters without a producer; a NOP marker makes them distinguishable.
-        private static final class ParameterInterpreter extends SourceInterpreter {
-
-            private final Map<Integer, AbstractInsnNode> markers = new HashMap<>();
-
-            ParameterInterpreter() {
-                super(Opcodes.ASM9);
-            }
-
-            @Override
-            public SourceValue newParameterValue(boolean instance, int local, Type type) {
-                return new SourceValue(type.getSize(), markers.computeIfAbsent(local,
-                        key -> new VarInsnNode(Opcodes.NOP, key)));
-            }
         }
 
         private boolean trace(SourceValue value, Set<AbstractInsnNode> result, Set<AbstractInsnNode> seen) {
@@ -602,7 +587,7 @@ public final class KeepPolicy {
                     continue;
                 }
                 int opcode = insn.getOpcode();
-                if (opcode == Opcodes.NOP) {
+                if (OriginInterpreter.parameterSlot(insn) >= 0) {
                     result.add(insn);
                     continue;
                 }

@@ -2,6 +2,7 @@ package com.nullfuscator.obf.transform;
 
 import com.nullfuscator.obf.core.ObfContext;
 import com.nullfuscator.obf.core.Transformer;
+import com.nullfuscator.obf.util.OpaqueInts;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -10,9 +11,16 @@ import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.analysis.Analyzer;
+import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.objectweb.asm.tree.analysis.BasicInterpreter;
+import org.objectweb.asm.tree.analysis.BasicValue;
+import org.objectweb.asm.tree.analysis.Frame;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 import static org.objectweb.asm.Opcodes.*;
@@ -53,11 +61,16 @@ public final class ReturnFlowTransformer implements Transformer {
                     continue;
                 }
 
+                Frame<BasicValue>[] frames = frames(cn, mn);
+                Map<AbstractInsnNode, Integer> locals = new IdentityHashMap<>();
                 List<AbstractInsnNode> rets = new ArrayList<>();
+                int position = 0;
                 for (AbstractInsnNode n = mn.instructions.getFirst(); n != null; n = n.getNext()) {
                     if (n.getOpcode() == (longKind ? LRETURN : IRETURN)) {
                         rets.add(n);
+                        locals.put(n, frames == null ? -1 : OpaqueInts.live(frames[position], rnd));
                     }
+                    position++;
                 }
                 if (rets.isEmpty()) {
                     continue;
@@ -81,6 +94,14 @@ public final class ReturnFlowTransformer implements Transformer {
                             frag.add(new InsnNode(IXOR));
                         }
                     }
+                    // Without a live operand the paired keys cancel out in any folding tool.
+                    if (locals.get(ret) >= 0) {
+                        OpaqueInts.zero(frag, locals.get(ret), rnd);
+                        if (longKind) {
+                            frag.add(new InsnNode(I2L));
+                        }
+                        frag.add(new InsnNode(longKind ? LXOR : IXOR));
+                    }
                     mn.instructions.insertBefore(ret, frag);
                     sites++;
                 }
@@ -89,6 +110,14 @@ public final class ReturnFlowTransformer implements Transformer {
         }
 
         ctx.log().debug("integerReturn: " + sites + " return sites across " + methods + " methods");
+    }
+
+    private static Frame<BasicValue>[] frames(ClassNode cn, MethodNode mn) {
+        try {
+            return new Analyzer<>(new BasicInterpreter()).analyzeAndComputeMaxs(cn.name, mn);
+        } catch (AnalyzerException | RuntimeException e) {
+            return null;
+        }
     }
 
     private static boolean isIntKind(int sort) {
