@@ -19,7 +19,7 @@ framework reflection graphs.
 | JNI | class with `native` methods | Class and method names are kept. |
 | Separate class loaders | class requested through `ClassLoader.loadClass` | Gains no references to generated classes. |
 | Spring Boot / WAR | `BOOT-INF/classes`, `WEB-INF/classes` | Only application classes are processed; layout, `Start-Class` and stored nested JARs are preserved. |
-| Control flow | switches, nested and multi-catch handlers, `finally`, try-with-resources, slot reuse | Differential run over 24 seeds and all four presets. |
+| Control flow | switches, nested and multi-catch handlers, `finally`, try-with-resources, slot reuse | 24 differential runs (three pass sets, eight seeds) and all four presets. |
 | Missing hierarchy | omitted direct superclass | Preflight fails with the missing type list. |
 
 `scripts/test-growth.py` runs on JDK 17, 21 and 25. The Java 21-only fixture is
